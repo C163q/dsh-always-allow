@@ -1,6 +1,6 @@
 # Saved prefix rules
 
-New rules use `match.params.command`, not `argv.args`. The engine interprets `argv.args` as token membership, which cannot express an ordered literal prefix.
+New rules match the literal command string in `match.params.command`. The engine treats legacy `argv.args` as token membership, which cannot express an ordered literal prefix.
 
 A glob-mode rule for `git status` has this structure (ids and reason shortened):
 
@@ -27,4 +27,4 @@ The tags alone confer no host access. The opaque id must refer to an exact recor
 
 First-match deny/ask precedence remains unchanged. New entries append after existing entries. If the first policy hit is an ordinary allow, a later explicit grant rule may authorize host access only for its matching prefix and exact host-ledger scope. This lets a user reauthorize a legacy prefix without reordering or changing the legacy policy. Both the ordinary policy decision and the explicit grant must permit the current invocation.
 
-Deleting the workspace rule immediately stops the automatic match. To revoke against restoration of an old rule, also remove the matching id from the host ledger while the Web service is stopped. See the README for revocation and host-policy trust requirements.
+See [Revoke](../README.md#revoke) for instructions on withdrawing the workspace rule and its host authorization.

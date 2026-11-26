@@ -4,10 +4,10 @@ These instructions apply to this repository and its subdirectories. `dsh-always-
 
 ## Read first
 
-- [README.md](README.md): installation, configuration, authorization scope, revocation, and [file responsibilities](README.md#file-responsibilities).
-- [docs/rules-format.md](docs/rules-format.md): semantics of the rules this plugin generates.
-- [docs/PITFALLS.md](docs/PITFALLS.md): historical Cordis and Web integration pitfalls; source code and README define current behavior.
-- [docs/verification/](docs/verification/): dated verification records. Historical passing results do not verify current changes.
+- [README.md](README.md) covers installation, configuration, authorization scope, revocation, and [file responsibilities](README.md#file-responsibilities).
+- [Saved prefix rules](docs/rules-format.md) defines the generated rules.
+- [Development](docs/development.md) covers the test and Web verification workflows.
+- [Verification records](docs/verification/) document specific baselines. Verify current changes against the current code.
 
 ## Required security invariants
 
@@ -36,14 +36,14 @@ npm test
 npm run check
 ```
 
-Syntax-check changed Python scripts. For approval UI, scoping, listener order, or end-to-end authorization changes, follow README to run `scripts/boot.py` and `scripts/verify_flow.py` with an isolated DSH_HOME; add `--executable-path` for the path flow. These checks require Python Playwright, Chromium, and zstd. Use `DSH_HARNESS`, `DSH_PROFILE`, and `PLAYWRIGHT_CHROMIUM` to select the test environment.
+Syntax-check changed Python scripts. For approval UI, scoping, listener order, or end-to-end authorization changes, run the [isolated Web verification](docs/development.md#verify-in-web), including the executable-path flow where applicable.
 
-Real messages invoke the currently configured model. Use probes that only print markers, and check `approval/asked`, `approval/decided`, `tool/result`, and `turn/end`; a disappearing card alone does not establish successful automatic approval. Retain screenshots and inspect warnings and layout. Use test services you started and clean up their processes after verification.
+Use probes that only print markers. Verify the recorded approval and execution outcomes, retain screenshots, and inspect warnings and layout. Clean up the test services you start.
 
 For documentation-only changes or file reorganization, check references and `git diff --check`; do not repeat model calls or the entire browser suite. Run `npm pack --dry-run` when changing package entry points or file inclusion. Report only checks actually performed.
 
 ## Documentation and local data
 
-Maintain file responsibilities in README only; do not duplicate that inventory here. Update README, relevant rule documentation, and CHANGELOG when behavior changes. Store verification records in `docs/verification/` and designs/plans in `docs/superpowers/`. Keep local screenshots, session reports, and probes in `.tmp/`. Never commit authentication tokens, credentials, host authorization records, or test profiles.
+Maintain file responsibilities in README only. Update README, relevant rule documentation, and CHANGELOG when behavior changes. Store verification records in `docs/verification/` and designs/plans in `docs/superpowers/`. Keep local screenshots, session reports, and probes in `.tmp/`. Never commit authentication tokens, credentials, host authorization records, or test profiles.
 
 The user's daily profile, isolated test profiles, harness source, and permission-rules source are separate locations. Do not write test settings into the user's daily configuration. Keep cross-repository work within the current task's authorization and read the target repository's AGENTS.md before editing it. Never weaken authorization checks or silently prune existing user rules to make tests pass.

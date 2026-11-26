@@ -1,11 +1,6 @@
-# Pitfalls
+# Harness integration pitfalls observed on 2026-10-18
 
-These are historical framework integration notes. Current permission behavior and authorization boundaries are defined in README and rules-format.md; v0.3 no longer uses audit records or a custom compiled-rule matcher.
-
-Hard-won findings from building this plugin against the real Harness profile.
-Every item below cost at least one debugging round; each one failed **silently**,
-which is what made it expensive. Read this before changing the host half, the
-browser half, or the install instructions.
+These notes record findings from the initial Host and Web integration. Section 16 records the resolution of the child-slot issue discussed in section 6. Section 18 describes the escalation behavior before v0.2.0. For current authorization behavior and verification steps, see the [README](../../README.md#permission-boundaries) and [Development](../development.md).
 
 ## 1. A declared-but-unprovided Service freezes the whole row
 

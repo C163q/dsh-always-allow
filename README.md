@@ -58,7 +58,7 @@ The ledger must be outside the session workspace **and** OS temporary writable r
 
 **Legacy allow rules never gain host access automatically.** Existing `argv` rules are preserved, but require a new explicit click to obtain a host grant. The old `argv.args` format matches argument tokens anywhere; it is not a literal prefix. New rules constrain the raw command, its word boundary, and its character grammar.
 
-Missing dependencies, disabled enforcement, malformed rules, revoked rules, changed commands, cancelled/finished approvals, and overlapping duplicate call ids all leave approval to a human. Host HTTP requests require the same Connection admission as the Harness API; the route refuses access if that service is unavailable.
+When Harness asks for approval, you can still allow once or reject if the plugin cannot offer a permanent grant. See [Troubleshooting](docs/troubleshooting.md) if the button is absent or a repeat still asks.
 
 ## Prefixes
 
@@ -72,13 +72,13 @@ Missing dependencies, disabled enforcement, malformed rules, revoked rules, chan
 | `git` | None: needs a subcommand |
 | `rm -rf build`, `bash script.sh` | None: excluded command |
 | `git status; other`, multiline commands, redirects | None: compound command |
-| Assignments, quoted words, expansions, escaped words | None: ambiguous or unsupported syntax |
+| `LANG=C git status`, `"git" status` | None: unsupported command syntax |
 
 Executable paths preserve the full literal spelling: `bin/probe`, `./bin/probe`, and `/opt/bin/probe` are separate prefixes. Relative and absolute forward-slash paths without quoting or expansions are supported. Existing exclusions and required subcommands are checked against the basename, case-insensitively, including common `.exe`, `.com`, `.cmd`, and `.bat` endings. These name checks do not establish the executable's identity.
 
 For a path prefix, the permanent-approval button sits inside a yellow frame with a risk explanation: the file may be replaced, a symlink may be redirected, relative paths depend on the execution directory, and later arguments are also allowed. The server requires an explicit path-risk acknowledgement from the client before saving, so an older client cannot silently grant a path without this UI.
 
-Later simple arguments remain free. A prefix such as `npm install` can execute package scripts; the UI grants the prefix's full capabilities, not a guarantee that every argument or executable is harmless. Use **Allow once** when that breadth is inappropriate. Compound commands and other actionable refusals show a short explanation. Unsupported shell syntax and excluded commands show only the one-time and rejection options, without an extra refusal explanation.
+Later simple arguments remain free. A prefix such as `npm install` can execute package scripts. Use **Allow once** if a prefix would grant more access than you intend.
 
 ## Revoke
 
@@ -98,25 +98,6 @@ The ledger is host policy: backing up a workspace alone does not transfer host a
 - `test/`: Node tests that verify permission semantics with real Cordis, the Harness tool/approval/Session pipeline, and the permission-rules compiler/matcher.
 - `scripts/`: isolated Web instances, Playwright/Chromium checks, and session-event verification.
 
-## Verify
-
-Development checks require Node.js 24.9 or newer. Install the committed dependency graph with `npm ci`, including development dependencies. GitHub CI runs this step before dependency checks, syntax checks, and tests on Node 24.9.0 and the latest Node 24. Tests use published Harness, Cordis, and permission-rules packages; no local harness checkout or dependency symlinks are required.
-
-The locked test dependencies target Harness `0.2.2-rc.1`, Cordis `4.1.0`, and permission-rules `0.7.21`. See the [rc.1 compatibility record](docs/verification/compatibility-2026-11-07.md) for the source comparison, published-dependency checks, and Web verification scope. The existing approval panel remains in use.
-
-```sh
-npm ci
-npm test
-npm run check
-
-# Use an isolated DSH_HOME containing the two enabled plugins.
-DSH_HOME=/path/outside/workspace/to/test-home python3 scripts/boot.py \
-  --patch /path/to/deepseek-harness/apps/web/tests/pin-browse-picker.overlay.yml
-DSH_HOME=/path/outside/workspace/to/test-home python3 scripts/verify_flow.py --executable-path
-```
-
-`verify_flow.py` uses Python Playwright and system Chromium (`PLAYWRIGHT_CHROMIUM` overrides its path). Prepare the isolated profile with a selected workspace and dismiss any first-run notice before running it. If the profile uses an absolute rules file with `badFilePolicy: fail`, create a valid initial document such as `rules: []` before booting. The script waits for an editable composer and an enabled Send button before submitting each real message to the selected model. It saves a prefix for a unique local Node program that only prints a marker, repeats it without clicking, and rejects a different probe prefix. It requires matching durable `approval/asked`, `approval/decided`, `tool/result`, and `turn/end` events, and captures screenshots in `.tmp/browser/`. Path verification waits for the narrow layout and sidebar-collapse animation before taking its screenshot. Use test rules without earlier matching allow/deny/ask entries. The report records resource failures; only the stock `/open-in-app/icon/filemanager` 404 is excluded from the plugin error check. This script uses the host's v4 session format and needs `zstd`.
-
-Older `approval_test.sh` and `save_test.sh` are exploratory helpers; they do not establish automatic approval. Do not run their `--prune` options on production rules. [Verification record](docs/verification/verification-2026-10-18.md), [Troubleshooting](docs/troubleshooting.md), [rule format](docs/rules-format.md), and [framework notes](docs/PITFALLS.md) provide details.
+See [Development](docs/development.md) for tests and isolated Web verification, and [Saved prefix rules](docs/rules-format.md) for the generated policy format.
 
 Apache-2.0.

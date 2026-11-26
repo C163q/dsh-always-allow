@@ -5,6 +5,8 @@ node_modules/
 # Local scratch
 .dsh/
 .DS_Store
+/docs/local/
+/AGENTS.override.md
 
 # live-verification scratch
 .tmp/

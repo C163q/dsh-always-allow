@@ -98,7 +98,7 @@
   `approval_test.sh`, `save_test.sh`, `screenshot.sh`. These drive a real
   `dsh web` in Chromium, because every failure above was invisible to unit
   tests.
-- `docs/PITFALLS.md` records the Harness traps that fail silently.
+- Recorded the [Harness integration pitfalls](docs/verification/2026-10-18-harness-integration-pitfalls.md) found during Web development.
 
 ## v0.1.0
 

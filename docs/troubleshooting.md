@@ -6,7 +6,7 @@ Check that both plugins are installed and enabled in the same profile. dshmarket
 
 The `/always-allow` route refuses requests when Connection admission is missing, permission-rules is absent or in dry-run mode, or the two rule paths differ. A 401/403 means admission failed; reopen the launch URL for the exact host/port. A 503 means a required service or configuration is unavailable. Save errors display their reason in the card.
 
-Only a currently pending tracked shell approval can offer a prefix. Finished, cancelled, evicted, agentless, ambiguous duplicate-id, and non-shell calls have no writable approval. Refused compound, quoted, escaped, multiline, or excluded commands show an explanation; approve those one call at a time.
+Only a pending approval that can be linked to a live, tracked shell call can offer a prefix. Check `toolNames` if the approval comes from a different shell tool. The card explains compound commands and missing required subcommands. An excluded executable, a quoted executable word, or a leading environment assignment can leave just the one-time approval and rejection controls. See [prefix examples](../README.md#prefixes).
 
 ## Saving works but a later escalation asks again
 
@@ -22,6 +22,4 @@ If a save reports that its approval or file changed, retry from the current card
 
 ## Verify the real Web flow
 
-Use `scripts/boot.py` and `scripts/verify_flow.py` as documented in README. The latter checks durable outcomes; a hidden card alone is not evidence of approval. Local HTTP probes bypass ambient HTTP proxies, while the browser runs through Chromium. Screenshots and the report are under `.tmp/browser/`.
-
-The test profile must be isolated and must keep earlier rules from shadowing the test prefix. Use a harmless test command and review test prompts before selecting a paid model. No rule pruning is needed for `verify_flow.py` when a clean isolated rules file is used.
+Follow the [isolated Web verification procedure](development.md#verify-in-web) to check the initial save, the automatic repeat, and the rejection of a different prefix.
