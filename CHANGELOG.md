@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use WebServer's authenticated owner Peer for permanent approvals in Harness `0.2.3-alpha.2`. Recheck the Peer's lifetime before writing a grant. Keep Connection admission on older Hosts.
+- Declare compatibility with Harness 0.2.3 prereleases, Cordis 4.2.0-alpha.1, and permission-rules 0.8.8.
+
 - Shorten the path-risk, host-access, compound-command, and unavailable-service copy in both languages. Omit refusal hints for unsupported shell syntax and excluded commands while preserving their restrictions and one-time approval options.
 - Update the locked Harness integration-test dependencies to `0.2.2-rc.1`, Cordis to `4.1.0`, and permission-rules to `0.7.21`. Explicitly include `0.2.2` prereleases in the Harness engine range; run CI on Node 24.9.0 and the latest Node 24 with dependency compatibility checks.
 - Exercise saved host grants through the published Harness tool pipeline, approval service, and managed Session; verify automatic repeats, unmatched rejection, earlier deny precedence, the `never` policy, durable approval pairs, and unload cleanup.

@@ -4,7 +4,7 @@
 
 Check that both plugins are installed and enabled in the same profile. dshmarket keeps its own disabled list in `$DSH_HOME/profiles/web/.dsh-market/state.json`; an enabled YAML row does not override that list. In a profile previously affected by proxy rewriting, explicitly disable permission-rules' `network.enabled` and `network.injectEnv` before enabling it.
 
-The `/always-allow` route refuses requests when Connection admission is missing, permission-rules is absent or in dry-run mode, or the two rule paths differ. A 401/403 means admission failed; reopen the launch URL for the exact host/port. A 503 means a required service or configuration is unavailable. Save errors display their reason in the card.
+The `/always-allow` route refuses requests when Connection admission is missing, permission-rules is absent or in dry-run mode, or the two rule paths differ. On Harness `0.2.3-alpha.2`, proposing or saving a prefix also requires an authenticated owner Peer. For a 401 or 403, verify that you opened the login URL for the same host and port as the page and have owner access. A 503 means a required service or configuration is unavailable. Save errors display their reason in the card.
 
 Only a pending approval that can be linked to a live, tracked shell call can offer a prefix. Check `toolNames` if the approval comes from a different shell tool. The card explains compound commands and missing required subcommands. An excluded executable, a quoted executable word, or a leading environment assignment can leave just the one-time approval and rejection controls. See [prefix examples](../README.md#prefixes).
 

@@ -60,6 +60,23 @@ test('an approval withdrawn while disk IO is pending never writes or authorizes 
   assert.equal(f.grants.length, 0)
 })
 
+test('an owner admitted at request time must still be live when the save commits', async () => {
+  const f = fixture()
+  const owner = new AbortController()
+  f.deps.requestSignal = owner.signal
+  f.deps.appendRule = async (file, text, options) => {
+    owner.abort()
+    options.beforeCommit()
+    f.written.push({file,text})
+    return file
+  }
+  const save = dispatch(f.deps, 'save', { ...identity, approvalToken: f.entry.token, allowHost: true })
+  await assert.rejects(save, /request authorization expired/)
+  assert.equal(f.written.length, 0)
+  assert.equal(f.grants.length, 0)
+  assert.equal(f.entry.saving, false)
+})
+
 test('a second concurrent save is refused and an IO failure can be retried', async () => {
   const f = fixture()
   let finish

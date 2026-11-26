@@ -53,6 +53,7 @@ export async function saveFor(deps, body) {
     patternMode:deps.patternMode, autoApproveEscalation:entry.hostAccess, grantId:id,
   })
   const current = () => {
+    if (deps.requestSignal?.aborted) throw new Error('request authorization expired')
     if (!entry.active || entry.saved || entry.signal?.aborted
       || deps.pending.get(callKey(body.sessionId, body.callId)) !== entry
       || (entry.isCurrent !== undefined && !entry.isCurrent())) {

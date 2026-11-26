@@ -155,16 +155,26 @@ export function apply(ctx, config) {
     pending.clear()
   }, 'always-allow: cleanup')
   ctx.effect(() => ctx.get('webServer').register({
-    kind:'prefix',path:CHANNEL,
-    handler:async (req,res) => {
+    kind:'prefix',path:CHANNEL,auth:'required',
+    handler:async (req,res,peer) => {
       const send = (status,value) => {
         res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'})
         res.end(JSON.stringify(value))
       }
       try {
         const connection = ctx.get('connection')
-        if (typeof connection?.requestRejection !== 'function') { send(503,{ok:false,code:'unavailable',message:'authentication service unavailable'}); return }
-        const rejection = connection.requestRejection(req)
+        let rejection
+        let requestSignal
+        if (typeof connection?.admit === 'function') {
+          // WebServer already admitted this request through Connection.
+          requestSignal = peer?.signal
+          if (peer?.principal?.kind !== 'owner' || requestSignal?.aborted !== false) rejection = 403
+        } else if (typeof connection?.requestRejection === 'function') {
+          rejection = connection.requestRejection(req)
+        } else {
+          send(503,{ok:false,code:'unavailable',message:'authentication service unavailable'})
+          return
+        }
         if (rejection !== undefined) { send(rejection,{ok:false,code:'unauthorized',message:'not authorized'}); return }
         if (req.method !== 'POST') { send(405,{ok:false,code:'method',message:'POST only'}); return }
         const engine = runtime()
@@ -174,8 +184,9 @@ export function apply(ctx, config) {
         }
         const endpoint = new URL(req.url ?? '/', 'http://localhost').pathname.slice(CHANNEL.length+1)
         const body = await readJson(req,resolved.maxBodyBytes)
+        if (requestSignal?.aborted) { send(403,{ok:false,code:'unauthorized',message:'not authorized'}); return }
         send(200,await dispatch({
-          pending,rulesFile:resolved.rulesFile,patternMode:engine.config.patternMode,appendRule,
+          pending,rulesFile:resolved.rulesFile,patternMode:engine.config.patternMode,appendRule,requestSignal,
           authorizeGrant:grants.issue,grantId:grants.idFor,
           validate:text=>compileRules(parseRulesDocument(text),engine.config),
           reload:cwd=>engine.reload(cwd),
