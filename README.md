@@ -4,15 +4,13 @@ Adds **Always allow `<command prefix>`** to DeepSeek Harness Web approvals. With
 
 ## Install and configure
 
-Requires `dsh-permission-rules` 0.7.15 or newer on the 0.7.x line, or 0.8.8 or newer on the 0.8.x line, installed and **enabled in the same profile**. Install this checkout with your usual CLI:
+Requires a compatible `dsh-permission-rules` 0.7.x or 0.8.x release **enabled in the same profile**. Use the [dependency guide](docs/development.md#dependency-compatibility) to select a version for your Harness and Node.js releases. Install this checkout with your usual CLI:
 
 ```sh
 pnpm dsh plugin --profile web add /absolute/path/to/dsh-always-allow
 ```
 
-For Harness `0.2.2-rc.1`, use permission-rules `0.7.21`, whose published peer ranges include `0.2.2` prereleases. Harness itself requires Node.js 24.9 or newer. Existing prefix rules and host grants need no migration.
-
-Harness `0.2.3-alpha.2` requires Node.js 24.22.3 or later in the 24.x series, or 26.13.1 or later. Sign in as the owner to save permanent approvals. See the [alpha.2 dependency notes](docs/development.md#harness-023-alpha2-dependencies) for the published npm peer constraint.
+On Harness versions with owner and guest access, sign in as the owner to save permanent approvals.
 
 Set both rows in `$DSH_HOME/profiles/web/cordis.patch.yml` (default DSH_HOME: `~/.dsh`). The row ids below are the bundle defaults:
 
