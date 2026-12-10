@@ -15,11 +15,9 @@ npm test
 
 [CI](../.github/workflows/ci.yml) runs these commands on Node 24.9.0 and the latest Node 24 release. The integration tests use the published Harness tool and approval pipeline, Cordis, and permission-rules. A source checkout of Harness is needed for the Web workflow below.
 
-The [Harness 0.2.2-rc.1 compatibility record](verification/compatibility-2026-11-07.md) identifies the tested versions and scope of the published-dependency and Web checks. The [October 18 integration notes](verification/2026-10-18-harness-integration-pitfalls.md) describe failures observed during earlier integration work.
-
 ## Harness 0.2.3-alpha.2 dependencies
 
-Run the Web check against a built alpha.2 source checkout. The locked npm and CI test graph uses Harness `0.2.2-rc.1`. A clean npm install of the published alpha.2 graph fails because Harness tools requires Cordis `~4.2.0-alpha.1` and permission-rules 0.8.8's Cordis peer range excludes that prerelease. See the [alpha.2 verification record](verification/2026-11-26-harness-alpha2-admission.md) for the tested package combinations.
+Run the Web check against a built alpha.2 source checkout. The locked npm and CI test graph uses Harness `0.2.2-rc.1`. A clean npm install of the published alpha.2 graph fails because Harness tools requires Cordis `~4.2.0-alpha.1` and permission-rules 0.8.8's Cordis peer range excludes that prerelease.
 
 ## Verify in Web
 

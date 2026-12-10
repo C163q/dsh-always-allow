@@ -7,7 +7,6 @@ These instructions apply to this repository and its subdirectories. `dsh-always-
 - [README.md](README.md) covers installation, configuration, authorization scope, revocation, and [file responsibilities](README.md#file-responsibilities).
 - [Saved prefix rules](docs/rules-format.md) defines the generated rules.
 - [Development](docs/development.md) covers the test and Web verification workflows.
-- [Verification records](docs/verification/) document specific baselines. Verify current changes against the current code.
 
 ## Required security invariants
 

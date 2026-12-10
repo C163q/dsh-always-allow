@@ -6,6 +6,7 @@ node_modules/
 .dsh/
 .DS_Store
 /docs/local/
+/docs/archive/
 /AGENTS.override.md
 
 # live-verification scratch
