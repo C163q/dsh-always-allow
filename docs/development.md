@@ -25,6 +25,9 @@ The [package manifest](../package.json) defines the supported ranges. Choose a p
 | 0.2.2-rc.1 through rc.5 | Use 0.7.21 with Cordis 4.1.0, or use 0.8.9 on a Node.js version it supports. |
 | 0.2.3-alpha.1 | Use 0.8.8 or 0.8.9 with Cordis 4.1.0. |
 | 0.2.3-alpha.2 through alpha.4 | Use 0.8.9 with Cordis 4.2.0-alpha.3 and Schemastery 3.20.0-alpha.3. |
+| 0.3.x | Verified local Bash approvals on 0.3.0-rc.2 with [permission-rules commit `9f1bf78`](https://github.com/PerryLink/dsh-permission-rules/commit/9f1bf7805d223af9f8192b323ca62161b7912072), Cordis 4.2.0 and Schemastery 3.20.0. For strict npm installs, choose a build whose DSH peers also accept the target version. |
+
+Harness 0.3.0-rc.2 checks `engines.dsh` with prereleases included. npm checks peer dependencies separately. The permission-rules commit above accepts Harness 0.3.x in `engines.dsh`, but its `@deepseek-ai/dsh-*` peer ranges still exclude 0.3.x. A source-linked Web profile can therefore work while npm reports `ERESOLVE` when installing the same versions together.
 
 Harness 0.2.3-alpha.2 and alpha.3 allow newer prereleases of the same Cordis and Schemastery patch versions. A source build pinned to Cordis 4.2.0-alpha.1 or alpha.2 falls outside permission-rules 0.8.9's peer range. Permission-rules 0.8.8 excludes the entire Cordis 4.2.0 prerelease series. Harness from 0.2.3-alpha.2 and permission-rules 0.8.9 require Node.js 24.22.3 or later in the 24.x series, or 26.13.1 or later.
 
