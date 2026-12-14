@@ -1,17 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.3.2 - 2026-12-14
 
-- Wrap long command prefixes inside the permanent approval button so the action and full prefix stay visible on desktop and narrow screens.
-- Extend the Harness engine range to 0.3.x, including 0.3.0 prereleases. See [dependency compatibility](docs/development.md#dependency-compatibility) for the permission-rules peer requirements.
-- Use WebServer's authenticated owner Peer for permanent approvals in Harness `0.2.3-alpha.2`. Recheck the Peer's lifetime before writing a grant. Keep Connection admission on older Hosts.
-- Accept permission-rules 0.7.x and 0.8.x, Cordis 4.x from 4.0.2 with the Harness prerelease lines, and Harness 0.1.3 prereleases. Document how to pair permission-rules 0.8.9 with Harness 0.2.3 prereleases.
+### Fixed
 
-- Shorten the path-risk, host-access, compound-command, and unavailable-service copy in both languages. Omit refusal hints for unsupported shell syntax and excluded commands while preserving their restrictions and one-time approval options.
-- Update the locked Harness integration-test dependencies to `0.2.2-rc.1`, Cordis to `4.1.0`, and permission-rules to `0.7.21`. Explicitly include `0.2.2` prereleases in the Harness engine range; run CI on Node 24.9.0 and the latest Node 24 with dependency compatibility checks.
-- Exercise saved host grants through the published Harness tool pipeline, approval service, and managed Session; verify automatic repeats, unmatched rejection, earlier deny precedence, the `never` policy, durable approval pairs, and unload cleanup.
-- Wait for an editable composer and an enabled Send button in Web verification, avoiding inert inputs and submission races during profile initialization.
-- Wait for responsive layout and sidebar-collapse transitions before capturing narrow approval screenshots.
+- Restore permanent approvals on Harness `0.2.3-alpha.2` and later. Check that the authenticated owner Peer is still active before saving. Older Hosts retain Connection admission.
+- Wrap long prefixes inside the permanent approval button and stack ordinary approval actions on phone screens.
+
+### Changed
+
+- Extend the Harness engine range to 0.3.x, including 0.3.0 prereleases. Accept permission-rules 0.7.x and 0.8.x and additional Cordis 4.x releases. See [dependency compatibility](docs/development.md#dependency-compatibility) for version combinations and npm peer constraints.
+- Shorten approval warnings in both languages. Hide hints for unsupported shell syntax and excluded commands while keeping the same restrictions and one-time approval options.
+
+### Verification
+
+- Test automatic repeats, unmatched rejection, deny precedence, the `never` policy, recorded approval outcomes, and unload cleanup through the published Harness pipeline. Run CI on Node 24.9.0 and the latest Node 24.
+- Wait for the Web composer and sidebar transitions before interacting with the page. Check the full prefix and button bounds at desktop, narrow, and phone widths.
 
 ## v0.3.1 - 2026-10-18
 
