@@ -62,6 +62,8 @@ When Harness asks for approval, you can still allow once or reject if the plugin
 
 ## Prefixes
 
+The permanent approval button shows the full prefix followed by `*`. Long prefixes wrap across lines.
+
 | Command | Offered prefix |
 | --- | --- |
 | `git status --short` | `git status` |

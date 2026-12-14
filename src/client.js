@@ -99,8 +99,14 @@ window.__ModuleLoader__.load({
 }
 .always-allow__path-risk-copy { font-size: 12px; line-height: 19px; }
 .always-allow__path-risk-copy p { margin: 4px 0 0; }
-.always-allow__path-risk .always-allow__btn {
-  align-self: flex-end; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+.always-allow__path-risk .always-allow__btn { align-self: flex-end; }
+.always-allow__actions {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+@media (max-width: 480px) {
+  .always-allow__actions:has(.always-allow__btn--forever) {
+    flex-direction: column; align-items: stretch; width: 100%;
+  }
 }
 .always-allow__note--error { color: var(--dsw-alias-state-error-primary); }
 .always-allow__btn {
@@ -110,6 +116,10 @@ window.__ModuleLoader__.load({
   background: transparent;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
+}
+.always-allow__btn--forever {
+  box-sizing: border-box; max-width: 100%; min-width: 0;
+  white-space: normal; overflow-wrap: anywhere;
 }
 .always-allow__btn:disabled { opacity: 0.6; cursor: default; }
 .always-allow__btn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
@@ -351,7 +361,7 @@ window.__ModuleLoader__.load({
       const foreverButton = proposal.status === 'ready' || proposal.status === 'loading'
         ? h('button', {
           type: 'button',
-          className: 'always-allow__btn',
+          className: 'always-allow__btn always-allow__btn--forever',
           disabled: answered || busy || proposal.status !== 'ready',
           'aria-describedby': pathApproval ? pathRiskId : undefined,
           onClick: allowForever,
@@ -385,19 +395,20 @@ window.__ModuleLoader__.load({
                   h('p', null, t('pathRisk.detail'))),
                 foreverButton)
               : null,
-            h('button', {
-              type: 'button',
-              className: 'always-allow__btn always-allow__btn--reject',
-              disabled: answered || busy,
-              onClick: () => { answer('rejected') },
-            }, t('reject')),
-            pathApproval ? null : foreverButton,
-            h('button', {
-              type: 'button',
-              className: 'always-allow__btn always-allow__btn--primary',
-              disabled: answered || busy,
-              onClick: () => { answer('allowed-once') },
-            }, t('allowOnce')))))
+            h('div', { className: 'always-allow__actions' },
+              h('button', {
+                type: 'button',
+                className: 'always-allow__btn always-allow__btn--reject',
+                disabled: answered || busy,
+                onClick: () => { answer('rejected') },
+              }, t('reject')),
+              pathApproval ? null : foreverButton,
+              h('button', {
+                type: 'button',
+                className: 'always-allow__btn always-allow__btn--primary',
+                disabled: answered || busy,
+                onClick: () => { answer('allowed-once') },
+              }, t('allowOnce'))))))
     }
 
     /**

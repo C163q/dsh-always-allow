@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Wrap long command prefixes inside the permanent approval button so the action and full prefix stay visible on desktop and narrow screens.
 - Extend the Harness engine range to 0.3.x, including 0.3.0 prereleases. See [dependency compatibility](docs/development.md#dependency-compatibility) for the permission-rules peer requirements.
 - Use WebServer's authenticated owner Peer for permanent approvals in Harness `0.2.3-alpha.2`. Recheck the Peer's lifetime before writing a grant. Keep Connection admission on older Hosts.
 - Accept permission-rules 0.7.x and 0.8.x, Cordis 4.x from 4.0.2 with the Harness prerelease lines, and Harness 0.1.3 prereleases. Document how to pair permission-rules 0.8.9 with Harness 0.2.3 prereleases.

@@ -38,6 +38,42 @@ def prompt(command, nonce):
             '工具返回后仅报告结果；若被拒绝立即停止。')
 
 
+def check_prefix_button(button, prefix):
+    expect(button).to_have_text(f'永久放行 {prefix}*')
+    bounds = button.evaluate('''el => {
+      const box = el.getBoundingClientRect();
+      const parent = el.closest('.always-allow__path-risk, .always-allow__row').getBoundingClientRect();
+      return {
+        left: box.left - Math.max(0, parent.left), right: Math.min(innerWidth, parent.right) - box.right,
+        overflowX: el.scrollWidth - el.clientWidth, overflowY: el.scrollHeight - el.clientHeight,
+      };
+    }''')
+    assert bounds['left'] >= -1 and bounds['right'] >= -1, bounds
+    assert bounds['overflowX'] <= 1 and bounds['overflowY'] <= 1, bounds
+
+
+def narrow_viewport(page):
+    page.set_viewport_size({'width':620,'height':900})
+    page.wait_for_function('''() => {
+      const card=document.querySelector('.always-allow__card');
+      if (!card) return false;
+      const box=card.getBoundingClientRect();
+      return box.x>=-1 && box.right<=innerWidth+1;
+    }''')
+    drawer=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed])')
+    if drawer.count():
+        page.locator('[data-sidebar-mask]').click(position={'x':610,'y':450})
+    # The new layout collapses the sidebar through a CSS transition.
+    # Its state attribute changes before it stops covering the card.
+    page.wait_for_function('''() => {
+      const frame=document.querySelector('[data-sidebar-drawer]');
+      if (!frame) return true;
+      const sidebar=frame.querySelector('[class*="sidebarCol"]');
+      return frame.hasAttribute('data-sidebar-collapsed')
+        && sidebar && getComputedStyle(sidebar).visibility==='hidden';
+    }''')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int)
@@ -52,7 +88,11 @@ def main():
         url = f'http://127.0.0.1:{args.port}/?token={token_from_log(Path(args.log))}'
     else:
         url = load_state()['url']
-    probe = target / f'probe-{time.time_ns()}.cjs'
+    # Exercise a long unbroken prefix even in a short checkout path.
+    probe_id = str(time.time_ns())
+    if not args.executable_path:
+        probe_id = probe_id.zfill(96)
+    probe = target / f'probe-{probe_id}.cjs'
     probe.write_text('process.stdout.write(process.argv[2])\n')
     rejected_probe = target / f'reject-{time.time_ns()}.cjs'
     rejected_probe.write_text('process.stdout.write("AA_SHOULD_NOT_RUN")\n')
@@ -118,34 +158,28 @@ def main():
                         assert style['style']=='solid' and float(style['width'].replace('px',''))>=1,style
                         report['pathWarningStyle']=style
                         risk.screenshot(path=str(target/'path-risk-panel.png'))
-                        page.set_viewport_size({'width':620,'height':900})
-                        page.wait_for_function('''() => {
-                          const card=document.querySelector('.always-allow__card');
-                          if (!card) return false;
-                          const box=card.getBoundingClientRect();
-                          return box.x>=-1 && box.right<=innerWidth+1;
-                        }''')
-                        drawer=page.locator('[data-sidebar-drawer]:not([data-sidebar-collapsed])')
-                        if drawer.count():
-                            page.locator('[data-sidebar-mask]').click(position={'x':610,'y':450})
-                        # The new layout collapses the sidebar through a CSS transition.
-                        # Its state attribute changes before it stops covering the card.
-                        page.wait_for_function('''() => {
-                          const frame=document.querySelector('[data-sidebar-drawer]');
-                          if (!frame) return true;
-                          const sidebar=frame.querySelector('[class*="sidebarCol"]');
-                          return frame.hasAttribute('data-sidebar-collapsed')
-                            && sidebar && getComputedStyle(sidebar).visibility==='hidden';
-                        }''')
-                        risk.scroll_into_view_if_needed()
-                        report['narrowCardBounds']=page.locator(PANEL_CARD).bounding_box()
-                        group_box=risk.bounding_box();button_box=risk.get_by_role('button',name='永久放行',exact=False).bounding_box()
-                        assert button_box['x']>=group_box['x'] and button_box['x']+button_box['width']<=group_box['x']+group_box['width']+1
-                        page.screenshot(path=str(target/'04-mobile-path-warning.png'))
-                        page.set_viewport_size({'width':1400,'height':900})
                     else:
                         assert page.locator('.always-allow__path-risk').count()==0
                     page.screenshot(path=str(target/'01-manual-approval.png'))
+                    check_prefix_button(button, prefix)
+                    narrow_viewport(page)
+                    button.scroll_into_view_if_needed()
+                    report['narrowCardBounds']=page.locator(PANEL_CARD).bounding_box()
+                    screenshot = '04-mobile-path-warning.png' if args.executable_path else '04-mobile-approval.png'
+                    page.screenshot(path=str(target/screenshot))
+                    check_prefix_button(button, prefix)
+                    page.set_viewport_size({'width': 375, 'height': 812})
+                    button.scroll_into_view_if_needed()
+                    page.screenshot(path=str(target/'05-phone-approval.png'))
+                    check_prefix_button(button, prefix)
+                    if not args.executable_path:
+                        # The long prefix needs its own line between the two short actions.
+                        reject = page.get_by_role('button', name='拒绝', exact=True).bounding_box()
+                        once = page.get_by_role('button', name='允许一次', exact=True).bounding_box()
+                        middle = button.bounding_box()
+                        assert reject['y'] + reject['height'] <= middle['y']
+                        assert middle['y'] + middle['height'] <= once['y']
+                    page.set_viewport_size({'width':1400,'height':900})
                     print('saving explicit grant:',button.inner_text(),flush=True)
                     with page.expect_response(lambda r:'/always-allow/save' in r.url) as saved:
                         button.click()
