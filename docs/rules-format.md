@@ -1,6 +1,6 @@
-# 宿主授权文件
+# Host grant file
 
-0.4.0 起，插件在 `$DSH_HOME/always-allow/grants-v2.json` 中保存用户明确批准的本地沙箱外执行权限。只有当前审批卡可以创建授权。[查看和撤销](../README.md#revoke)使用同一文件。
+Since version 0.4.0, the plugin stores explicit approvals for local commands to run outside the sandbox in `$DSH_HOME/always-allow/grants-v2.json`. Only a live Web approval can create a grant. The [list and revoke commands](../README.md#revoke) use the same file.
 
 ```json
 {
@@ -17,11 +17,17 @@
 }
 ```
 
-- `id` 供本地撤销使用。Web 客户端不能指定授权范围或记录 ID。
-- `workspace` 是会话工作区的绝对路径。同一路径下的多个会话共享授权。授权不绑定仓库提交、分支或目录内容，替换工作区内容前请检查已保存的授权。
-- `tool` 和 `permission` 必须与当前请求完全一致。保存在一个工具上的授权不能用于另一个工具。
-- `prefix` 是一个命令词或命令词加一个子命令。每次都对完整命令重新执行[前缀检查](../README.md#prefixes)，再逐词精确比较。没有通配符或正则表达式解释。
+## Grant scope
 
-每次自动审批都会重新读取文件。文件不存在、损坏、版本不兼容、位置不安全或授权已撤销时，回到常规审批。写入时使用互斥锁、同目录临时文件和原子替换。保存前再次检查审批、调用和请求的有效性。旧格式文件及工作区规则不参与匹配。
+- `id` identifies the grant for revocation. The host assigns the ID and derives the scope from the pending call. The browser cannot choose either.
+- `workspace` is the absolute path of the session's workspace. Sessions at the same path share grants. Changing branches, checking out another commit or replacing the directory contents does not revoke grants. Review them before reusing a workspace path.
+- `tool` and `permission` must match the request exactly. A grant for `bash` does not apply to `pwsh`.
+- `prefix` contains the command word and, when required, one literal subcommand. For each request, the plugin runs the [prefix checks](../README.md#prefixes) on the entire command and compares the resulting words exactly. It does not interpret wildcards or regular expressions.
 
-具有宿主文件写权限的进程可以修改授权。保护整个 `DSH_HOME`，不要把它放在工作区、临时目录或模型可写的挂载点中。
+## Reading and updating grants
+
+The plugin reads the file again before each automatic approval. If the file is missing, corrupt, incompatible or in an unsafe location, the request follows the normal approval flow. The same applies after revocation. The plugin ignores older grant files and workspace rules.
+
+Writers acquire an exclusive lock, write a temporary file in the same directory and atomically replace the grant file. Before committing a new grant, the plugin checks that the tool call and approval are still active and that the request is still authorized.
+
+**Protect the entire `DSH_HOME` directory.** A process with write access can change the grants. Keep the directory outside workspaces, temporary directories and any mounts the model can write to.

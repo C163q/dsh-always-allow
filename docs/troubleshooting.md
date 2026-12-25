@@ -1,18 +1,22 @@
-# 故障排查
+# Troubleshooting
 
-## 没有永久放行按钮
+## The Always allow button is missing
 
-1. 检查当前 Web profile 是否启用了本插件及 `autoApproveEscalation`。使用 dshmarket 时检查禁用列表。参见[安装配置](../README.md#install-and-configure)。
-2. 检查当前审批的原因。只有本地 Shell 工具请求 `danger-full-access` 时才可能显示按钮。普通审批、远程调用、其他插件返回 `ask` 的调用均不提供永久放行。
-3. 确认命令符合[前缀要求](../README.md#prefixes)。复合命令、缺少子命令等会显示简短说明。被排除的命令和不支持的 Shell 语法只保留常规选项。
-4. 检查 `/always-allow/propose` 和 `/always-allow/save`。401 或 403 时确认使用同一服务的登录地址和所有者身份。503 表示身份验证服务不可用。已结束、已取消、超出追踪上限或标识冲突的调用不能保存。
+1. Check that the current Web profile enables both the plugin and `autoApproveEscalation`. If you use dshmarket, check its disabled list. See [Install and configure](../README.md#install-and-configure).
+2. Check what the card is asking you to approve. Only local shell requests for `danger-full-access` can offer **Always allow**. Ordinary tool approvals, remote calls and calls that received `ask` from another policy plugin are ineligible.
+3. Check the [prefix requirements](../README.md#prefixes). The card explains compound commands and missing subcommands. For excluded executables and unsupported shell syntax, it shows only the one-time approval and rejection controls.
+4. In your browser's network inspector, check the requests to `/always-allow/propose` and `/always-allow/save`. For HTTP 401 or 403, verify that you used the login URL for the same host and port and signed in as the owner. HTTP 503 means the authentication service is unavailable.
 
-## 点击保存失败
+A call cannot save a grant after it finishes, is cancelled or falls outside the `maxTracked` limit. Overlapping calls with the same session ID and call ID also cannot save grants.
 
-确认 Web 服务能写入 `$DSH_HOME/always-allow/`，并检查它是否位于工作区或系统临时目录中，包括符号链接指向的实际位置。授权文件损坏时插件拒绝覆盖它。
+## Saving a grant fails
 
-出现 `EEXIST` 时，先等待其他写入完成。若进程异常退出留下 `grants-v2.json.lock`，停止所有使用该目录的 Web 服务和管理命令，确认没有写入者后再删除残留锁文件。请保留授权文件。
+Check that the Web service can write to `$DSH_HOME/always-allow/`. Verify that the directory is outside the workspace and system temporary directories, including after resolving symlinks. The plugin refuses to overwrite a corrupt [grant file](rules-format.md).
 
-## 保存后再次审批
+If you see `EEXIST`, wait for other writers to finish. A crash can leave a stale `grants-v2.json.lock` file. Before removing it, stop all Web services and management commands using that directory and confirm that no writer is active. **Remove only the stale lock. Keep `grants-v2.json` intact.**
 
-运行[查看授权命令](../README.md#revoke)，核对 Web 服务和命令使用的 `DSH_HOME`、会话工作区、工具名和完整前缀。0.3.x 的旧记录需要重新授权。其他插件仍可拒绝调用或要求人工确认。检查[隔离 Web 验证流程](development.md#verify-in-web)可以区分普通审批与沙箱提权。
+## A saved prefix still prompts for approval
+
+[List the grants](../README.md#revoke) using the same `DSH_HOME` as the Web service. Compare the workspace path, tool name and full prefix with the current request. If you upgraded from 0.3.x, [approve each prefix again](../README.md#upgrading-from-03x).
+
+Other policy plugins can still reject a call or require confirmation before the tool starts. Use the [isolated Web verification procedure](development.md#verify-in-web) to distinguish an ordinary tool approval from a sandbox escalation request.
