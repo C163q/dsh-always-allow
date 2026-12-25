@@ -159,8 +159,7 @@ window.__ModuleLoader__.load({
       'blocked.path-risk': '请先阅读可执行路径的授权风险提示',
       'hostGrant': '此工作区自动允许该命令前缀的沙盒外访问权限（复合命令排除）',
       'blocked.unknown-call': '这条审批已结束或无法安全关联到命令',
-      'blocked.unavailable': '无法提供永久放行，请检查插件及依赖',
-      'blocked.untrusted-project': '规则插件未信任此项目，无法永久放行',
+      'blocked.unavailable': '无法提供永久放行，请检查插件配置',
       'saving': '正在保存…',
       'saved': '已永久放行',
       'failed': '保存失败',
@@ -180,8 +179,7 @@ window.__ModuleLoader__.load({
       'blocked.path-risk': 'Read the executable path risk warning before saving',
       'hostGrant': 'Automatically allow this command prefix outside the sandbox in this workspace (excluding compound commands).',
       'blocked.unknown-call': 'This approval ended or could not be safely linked to a command',
-      'blocked.unavailable': 'Always allow is unavailable; check the plugins and dependencies',
-      'blocked.untrusted-project': 'Permission rules does not trust this project for permanent approvals.',
+      'blocked.unavailable': 'Always allow is unavailable. Check the plugin configuration.',
       'saving': 'Saving…',
       'saved': 'Always allowed',
       'failed': 'Could not save',
@@ -253,7 +251,7 @@ window.__ModuleLoader__.load({
      * It replaces the stock `conversation.composer` entry, so it reproduces that
      * card exactly and adds one button. The two stock decisions are answered
      * through the same `PendingApproval` handle the stock panel uses, so they
-     * behave identically; the third first writes the rule, then answers
+     * behave identically; the third first saves the Host grant, then answers
      * `allowed-once`, so the approval flow itself is unchanged.
      */
     function AlwaysAllowPanel(props) {
@@ -278,7 +276,8 @@ window.__ModuleLoader__.load({
         let live = true
         setProposal({ status: 'loading' })
         void call('propose', { callId, sessionId }).then((value) => {
-          if (live) setProposal(value?.ok === true ? { status: 'ready', proposal: value } : { status: 'blocked', result: value })
+          if (live) setProposal(value?.ok === true ? { status: 'ready', proposal: value }
+            : value?.code === 'unknown-call' ? { status: 'idle' } : { status: 'blocked', result: value })
         }, () => {
           if (live) setProposal({ status: 'blocked', result: { code: 'unavailable' } })
         })
@@ -360,11 +359,11 @@ window.__ModuleLoader__.load({
       // is, never, because the button it belongs to is the one not rendered.
       const blockedHint = blockedHintOf(proposal, t)
       const pathApproval = proposal.status === 'ready' && proposal.proposal.executablePath === true
-      const foreverButton = proposal.status === 'ready' || proposal.status === 'loading'
+      const foreverButton = proposal.status === 'ready'
         ? h('button', {
           type: 'button',
           className: 'always-allow__btn always-allow__btn--forever',
-          disabled: answered || busy || proposal.status !== 'ready',
+          disabled: answered || busy,
           'aria-describedby': pathApproval ? pathRiskId : undefined,
           onClick: allowForever,
         }, busy ? t('saving') : foreverLabel)
@@ -439,15 +438,14 @@ window.__ModuleLoader__.load({
       ctx.effect(() => locale.register(NS, { zh, en }), 'always-allow: dictionaries')
 
       // The chain elects the first entry whose `select` returns non-null.
-      // Only a pending approval returns non-null here, so the stock composer
-      // entries are unaffected; a plain `allowed-once` falls through to the
-      // stock panel normally. Priority 0 places this ahead of the stock
-      // approval entry (priority 1) without depending on assembly order.
+      // Leave ordinary approvals with their original composer. The Host verifies the call.
       ctx.effect(() => slots.inject('conversation.composer', () => slots.register({
         name: 'conversation.composer',
         priority: 0,
         select: ({ pendingInteraction }) =>
-          (pendingInteraction?.kind === 'approval' ? pendingInteraction : null),
+          pendingInteraction?.kind === 'approval'
+            && pendingInteraction.reason?.startsWith('escalate sandbox to danger-full-access: ')
+            ? pendingInteraction : null,
         locale: NS,
         inject: panelInject(
           locale.bind(NS),

@@ -37,10 +37,7 @@ PANEL_BUTTON = ".always-allow__btn"
 # A prompt that reaches the approval waterfall: it asks the tool for a wider
 # sandbox, which is what raises `approval/request`. A plain read never does.
 #
-# The command WORD is randomized per run on purpose. Once an always-allow rule
-# for a command has been saved, `permission-rules` stops asking about it — which
-# is the feature working, and which makes a fixed command silently stop
-# producing an approval on the second run.
+# Randomize the probe so a previous grant cannot answer this request.
 def fresh_command() -> str:
     """A command word no always-allow rule covers yet."""
     return f"aa{os.urandom(3).hex()}"

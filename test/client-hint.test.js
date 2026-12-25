@@ -48,7 +48,7 @@ test('a compound command explains why there is no forever button', () => {
 })
 
 test('every refusal code with copy produces a hint', () => {
-  const codes = ['empty', 'compound', 'too-broad', 'unknown-call', 'untrusted-project', 'unavailable']
+  const codes = ['empty', 'compound', 'too-broad', 'unknown-call', 'unavailable']
   const entries = Object.fromEntries(codes.map((code) => [`blocked.${code}`, `why-${code}`]))
   const t = dictionary(entries)
   const helper = loadHelper()
@@ -71,7 +71,7 @@ test('an unknown code stays silent instead of printing the key', () => {
 
 test('shipped dictionaries explain actionable refusals in both languages', () => {
   for (const entries of Object.values(loadDictionaries())) {
-    for (const code of ['empty', 'compound', 'too-broad', 'unknown-call', 'untrusted-project', 'unavailable']) {
+    for (const code of ['empty', 'compound', 'too-broad', 'unknown-call', 'unavailable']) {
       assert.ok(loadHelper()({ status: 'blocked', result: { code } }, dictionary(entries)))
     }
   }
@@ -83,4 +83,18 @@ test('shell syntax and excluded commands have no refusal hint in either language
       assert.equal(loadHelper()({ status: 'blocked', result: { code } }, dictionary(entries)), null)
     }
   }
+})
+
+test('ordinary approvals stay with the stock composer', () => {
+  let plugin, slot
+  new Function('window', source)({ __ModuleLoader__: { load: ({ factory }) => { plugin = factory(() => ({})) } } })
+  const slots = { inject: (_, run) => run(), register: entry => { slot = entry } }
+  const locale = { register: () => {}, bind: () => key => key }
+  plugin.apply({ get: key => ({ slots, locale })[key], effect: run => run() })
+  for (const reason of [undefined, 'other plugin', 'escalate sandbox to workspace-write: test',
+    'escalate sandbox to danger-full-access on remote in /work: test']) {
+    assert.equal(slot.select({ pendingInteraction: { kind: 'approval', reason } }), null)
+  }
+  const pendingInteraction = { kind: 'approval', reason: 'escalate sandbox to danger-full-access: test' }
+  assert.equal(slot.select({ pendingInteraction }), pendingInteraction)
 })

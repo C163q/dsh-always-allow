@@ -1,28 +1,8 @@
-# dsh-always-allow bundle patch: mount the host half that appends allow rules
-# to the workspace rule file. The browser half is mounted by the Loader from the
-# `dsh.client` field in package.json.
-#
-# dsh-permission-rules must be installed and enabled in the same profile.
-# This plugin uses its public compiler/matcher and live ordered source chain.
-#
-# A patch row replaces the WHOLE config of a row it targets, so a profile that
-# wants different values restates every key it keeps.
+# Enable persistent local sandbox approvals explicitly in the Web profile.
 - insert:
     - id: always-allow
       name: dsh-always-allow
       config:
-        # Rule file, resolved against the session cwd unless absolute. Must
-        # equal the `rulesFile` of the installed dsh-permission-rules row
-        # (that bundle's own patch defaults to this value).
-        rulesFile: .dsh/rules.yaml
-        # Shell Tool names whose arguments carry the command line. Only tools
-        # with a `command` string argument are supported.
-        toolNames:
-          - bash
-          - pwsh
-        # How many pending approvals are remembered for the browser half.
+        toolNames: [bash, pwsh]
         maxTracked: 128
-        # Enable new explicit danger-full-access prefix grants. Old rules do
-        # not gain host access. Grants require a host ledger outside every
-        # model-writable directory; see README before enabling.
         autoApproveEscalation: false

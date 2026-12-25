@@ -1,48 +1,37 @@
-# Development
+# 开发与验证
 
-Use this guide to check changes to the plugin and exercise the approval flow in DeepSeek Harness Web. The [file responsibilities](../README.md#file-responsibilities) identify the host and browser entry points, and [AGENTS.md](../AGENTS.md#required-security-invariants) defines the security requirements for both.
+先查看 [文件职责](../README.md#file-responsibilities)、[授权格式](rules-format.md)和[安全约束](../AGENTS.md#required-security-invariants)。
 
 ## Run the checks
 
-Use Node.js 24.9 or newer. Start with a clean checkout and install the published dependencies pinned in [package-lock.json](../package-lock.json).
+使用 Node.js 24.9 或更新的版本，从干净的检出目录安装锁定依赖。
 
 ```sh
 npm ci
 npm ls --all
 npm run check
 npm test
+npm pack --dry-run
 ```
 
-[CI](../.github/workflows/ci.yml) runs these commands on Node 24.9.0 and the latest Node 24 release. The integration tests use the published Harness tool and approval pipeline, Cordis, and permission-rules. A source checkout of Harness is needed for the Web workflow below.
+[CI](../.github/workflows/ci.yml) 在 Node 24.9.0 和最新 Node 24 上验证依赖、语法和测试。集成测试使用已发布的 Cordis 和 Harness 包，覆盖工具执行、审批、会话事件和插件卸载。
 
 ## Dependency compatibility
 
-The [package manifest](../package.json) defines the supported ranges. Choose a permission-rules release whose Harness, Cordis, Schemastery, and Node.js requirements match the profile. Use the same Cordis version throughout the Host.
+版本范围见 [package.json](../package.json)。运行时使用宿主提供的 Cordis 和 React。包没有直接运行时依赖，不需要安装规则插件。开发依赖固定到可独立安装的 Harness 测试环境。较新版本的 Session 数据服务和工具注册表需要不同的测试初始化步骤。
 
-| Harness | Permission-rules version to start with |
-| --- | --- |
-| 0.1.x or 0.2.0–0.2.1 | Use 0.7.x and check its peers for your Harness release. For example, 0.7.0 accepts 0.1.5-rc.3 and 0.7.15 accepts 0.2.1-rc.5. |
-| 0.2.2-rc.1 through rc.5 | Use 0.7.21 with Cordis 4.1.0, or use 0.8.9 on a Node.js version it supports. |
-| 0.2.3-alpha.1 | Use 0.8.8 or 0.8.9 with Cordis 4.1.0. |
-| 0.2.3-alpha.2 through alpha.4 | Use 0.8.9 with Cordis 4.2.0-alpha.3 and Schemastery 3.20.0-alpha.3. |
-| 0.3.x | Verified local Bash approvals on 0.3.0-rc.2 with [permission-rules commit `9f1bf78`](https://github.com/PerryLink/dsh-permission-rules/commit/9f1bf7805d223af9f8192b323ca62161b7912072), Cordis 4.2.0 and Schemastery 3.20.0. For strict npm installs, choose a build whose DSH peers also accept the target version. |
-| 0.4.x | Verified local Bash approvals on 0.4.0-alpha.1 with permission-rules 0.10.6, Cordis 4.2.2-alpha.3, Schemastery 3.20.2-alpha.3 and Node.js 24.24.0. |
+本插件在 `tools/pre-execute` 中调用 `next()` 并记录结果。只有明确允许且进入 `tools/execute` 的调用才可能自动回答 `approval/request`。执行前发生的审批也会取消本次调用的永久授权资格。DSH 执行守卫和 `never` 策略继续生效。
 
-Harness 0.4.0-alpha.1 and permission-rules 0.10.6 share the Node.js range `>=24.22.3 <25`. Both plugins pass the Harness version check. The 0.10.6 npm peers for Cordis and Schemastery exclude the two prereleases in the table, so strict npm installation with the pinned Host packages fails with `ERESOLVE`. The Web check used the published rule plugin with the source Host's shared packages. For a strict install, select a rule plugin build whose peers include those prereleases.
-
-Harness 0.3.0-rc.2 checks `engines.dsh` with prereleases included. npm checks peer dependencies separately. The permission-rules commit above accepts Harness 0.3.x in `engines.dsh`, but its `@deepseek-ai/dsh-*` peer ranges still exclude 0.3.x. A source-linked Web profile can therefore work while npm reports `ERESOLVE` when installing the same versions together.
-
-Harness 0.2.3-alpha.2 and alpha.3 allow newer prereleases of the same Cordis and Schemastery patch versions. A source build pinned to Cordis 4.2.0-alpha.1 or alpha.2 falls outside permission-rules 0.8.9's peer range. Permission-rules 0.8.8 excludes the entire Cordis 4.2.0 prerelease series. Harness from 0.2.3-alpha.2 and permission-rules 0.8.9 require Node.js 24.22.3 or later in the 24.x series, or 26.13.1 or later.
-
-The published permission-rules releases through 0.8.9 exclude Harness 0.1.3 prereleases and the Cordis 4.0.6 prereleases used by Harness 0.2.2-alpha.2 and alpha.3. These upstream peer restrictions still apply to npm installs.
-
-The integration points that determine compatibility are the composer approval slot, the tool and approval waterfalls, HTTP admission, and the permission-rules compiler and runtime service. The Host supports both the older Connection request check and WebServer's admitted owner Peer. The newer session store and tool registry change how an integration test sets up a Host. The plugin continues to listen to the same waterfalls for local shell approvals.
+其他策略插件可以独立启用。不要读取它们的配置、匹配器、缓存或审计事件来推断本次调用的最终决定。早期版本的 `rulesFile` 配置和 `./rules-file` 包导出已移除。旧文件留在原处。
 
 ## Verify in Web
 
-1. Prepare a built Harness source checkout, Python with Playwright, system Chromium, and `zstd` for compressed v4 session logs. Set `PLAYWRIGHT_CHROMIUM` if the script needs a specific browser binary.
-2. Prepare an isolated `DSH_HOME` outside the test workspace and OS temporary roots. Configure the test Web profile [as described in README](../README.md#install-and-configure), with both plugins enabled and `autoApproveEscalation: true`. Select a test workspace and model. Make sure the rules file starts with a valid document such as `rules: []` and has no earlier entries that would match the test commands.
-3. Run the commands below from this plugin checkout. Set `DSH_PROFILE` if your Web profile uses a name other than `web`. In the browser, dismiss any first-run notice and use Simplified Chinese for the test, which locates the Send button by its Chinese label.
+准备已构建的 Harness、Python Playwright、Chromium 和用于读取压缩会话日志的 `zstd`。如有需要，用 `PLAYWRIGHT_CHROMIUM` 指定浏览器可执行文件。
+
+1. 创建隔离的 `DSH_HOME` 和测试工作区。将二者放在不同目录，确保 `DSH_HOME` 不在系统临时目录中。按 [README](../README.md#install-and-configure) 只启用本插件，选择模型、工作区和简体中文界面。
+2. 在本仓库运行以下命令。非默认 profile 可设置 `DSH_PROFILE`。
+3. 每个流程发送四条消息。首次保存仅打印标记的探针前缀，重复执行时无需点击，拒绝其他前缀，再用管理命令撤销本次授权并拒绝原前缀。命令只撤销本次探针创建的记录。
+4. 核对报告中的 `approval/asked`、`approval/decided`、`tool/result` 和 `turn/end`。自动执行时审批卡出现次数应为零。检查桌面、窄屏和手机截图，确认完整前缀可见，路径按钮和警告同处黄框。结束后关闭测试服务。
 
 ```sh
 export DSH_HARNESS=/absolute/path/to/deepseek-harness
@@ -52,9 +41,3 @@ python3 scripts/boot.py \
 python3 scripts/verify_flow.py
 python3 scripts/verify_flow.py --executable-path --out .tmp/browser-path
 ```
-
-Each flow sends three messages to the selected model. It saves a prefix for a marker-only Node program, repeats the prefix without clicking, and rejects a different probe. The script checks matching `approval/asked`, `approval/decided`, `tool/result`, and `turn/end` events in the session log. Check the report for zero approval-card appearances on the automatic repeat. Inspect the screenshots under `.tmp/browser/` and `.tmp/browser-path/`, including the yellow frame around the executable-path warning and button at narrow width.
-
-With permission-rules 0.9 or newer, also test a relative rules file in a workspace outside `trustedProjectRoots` under `restrict-only`. Confirm the card explains the trust restriction, offers only one-time approval and rejection, and leaves the rule file and ledger unchanged after rejection. Stop the isolated Web service after the checks.
-
-`approval_test.sh` and `save_test.sh` are exploratory helpers. Use `verify_flow.py` to establish automatic approval, and reserve the helpers' `--prune` option for disposable rules files.

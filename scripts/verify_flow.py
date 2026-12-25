@@ -74,6 +74,11 @@ def narrow_viewport(page):
     }''')
 
 
+def manage(*args):
+    cli = Path(__file__).resolve().parents[1] / 'src/manage.js'
+    return subprocess.check_output(['node', str(cli), *args], text=True, timeout=15)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int)
@@ -122,7 +127,11 @@ def main():
             (f'{prefix} AA_SAFE_FIRST', 'save'),
             (f'{prefix} AA_SAFE_REPEAT', 'auto'),
             (f'{rejected_prefix} AA_SHOULD_NOT_RUN', 'reject'),
+            (f'{prefix} AA_SAFE_REPEAT', 'revoked'),
         ]):
+            if action == 'revoked':
+                manage('revoke', grant_id)
+                assert not any(row['id'] == grant_id for row in json.loads(manage('list')))
             prior = read_events(session) if session else []
             sequence = max((e.get('seq',-1) for e in prior),default=-1)
             panels = page.evaluate('window.__aaPanels')
@@ -185,9 +194,17 @@ def main():
                         button.click()
                     result=saved.value.json()
                     assert result['ok'],result
-                    report['ruleFile']=result['value']['file']
+                    grant_id = result['value']['id']
+                    grants = json.loads(manage('list'))
+                    assert any(row['id'] == grant_id and row['tool'] == 'bash'
+                               and row['prefix'] == prefix.split(' ')
+                               and row['permission'] == 'danger-full-access' for row in grants)
                 else:
-                    page.screenshot(path=str(target/'03-unmatched-approval.png'))
+                    button = page.get_by_role('button', name='永久放行', exact=False)
+                    button.wait_for(state='visible')
+                    check_prefix_button(button, prefix if action == 'revoked' else rejected_prefix)
+                    shot = '06-after-revoke.png' if action == 'revoked' else '03-unmatched-approval.png'
+                    page.screenshot(path=str(target/shot))
                     page.get_by_role('button',name='拒绝',exact=True).click()
             while True:
                 events=[e for e in read_events(session) if e.get('seq',-1)>sequence]
@@ -204,14 +221,14 @@ def main():
             asked=[e['data'] for e in events if e.get('type')=='approval/asked']
             decided=[e['data'] for e in events if e.get('type')=='approval/decided']
             assert len(asked)==1 and len(decided)==1,(asked,decided)
-            assert decided[0]['outcome']==('rejected' if action=='reject' else 'allowed-once'),decided
+            assert decided[0]['outcome']==('rejected' if action in ('reject', 'revoked') else 'allowed-once'),decided
             assert asked[0]['id']==decided[0]['id']
             if action=='auto':
                 assert page.evaluate('window.__aaPanels')==panels,'an approval panel appeared during automatic approval'
                 assert any(r['data']['message'].get('isError') is False and r['data']['message']['content']==[{'type':'text','text':'AA_SAFE_REPEAT'}] for r in results),results
                 page.screenshot(path=str(target/'02-automatic-completion.png'))
             if action=='save': assert any(r['data']['message'].get('isError') is False and r['data']['message']['content']==[{'type':'text','text':'AA_SAFE_FIRST'}] for r in results),results
-            if action=='reject': assert all(r['data']['message'].get('isError') is True and 'rejected' in json.dumps(r['data']['message']['content']) and 'AA_SHOULD_NOT_RUN' not in json.dumps(r['data']['message']['content']) for r in results),results
+            if action in ('reject', 'revoked'): assert all(r['data']['message'].get('isError') is True and 'rejected' in json.dumps(r['data']['message']['content']) and 'AA_SHOULD_NOT_RUN' not in json.dumps(r['data']['message']['content']) for r in results),results
             step={'command':command,'action':action,'approval':decided[0]['outcome'],'toolResults':len(results),'panelAppearances':page.evaluate('window.__aaPanels')-panels}
             report['steps'].append(step)
             print(json.dumps(step),flush=True)
@@ -219,7 +236,7 @@ def main():
         unexpected = [r for r in report['failedResources'] if not (r['status'] == 404 and urlsplit(r['url']).path == '/open-in-app/icon/filemanager')]
         assert not errors and not unexpected, (errors, unexpected)
         report['session']=str(session)
-        print('PASS: manual save, automatic repeat, and unmatched rejection verified against session events',flush=True)
+        print('PASS: manual save, automatic repeat, unmatched rejection, and revocation verified against session events',flush=True)
     finally:
         report['errors']=errors
         (target/'report.json').write_text(json.dumps(report,indent=2,ensure_ascii=False))

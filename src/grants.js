@@ -1,87 +1,144 @@
-/** Host-side authorization ledger. Reading an id never permits widening its scope. */
+/** The only persistent authority for local sandbox escalation. */
 import { randomUUID } from 'node:crypto'
-import { constants, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
-import { tmpdir } from 'node:os'
+import {
+  constants, closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync,
+  realpathSync, renameSync, unlinkSync, writeFileSync,
+} from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { proposeRule } from './prefix.js'
 
-function inside(root, path) {
-  const rel = relative(root, path)
-  return rel === '' || (!rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && rel !== '..' && !isAbsolute(rel))
+export function ledgerPath() {
+  const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+  return resolve(home, 'always-allow', 'grants-v2.json')
 }
 
-/** Bind a grant to the exact host policy scope. */
-function payload(grant) {
-  return JSON.stringify([1, resolve(grant.cwd), resolve(grant.file), grant.tool, grant.prefix, 'danger-full-access'])
+function inside(root, file) {
+  const rel = relative(root, file)
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
 }
 
-/** Refuse ledger storage inside the model's workspace, including symlinked parents. */
-function checkLocation(file, cwd) {
-  for (const root of ['/tmp', tmpdir()]) {
-    const canonical = existsSync(root) ? realpathSync(root) : resolve(root)
-    if (inside(resolve(root), resolve(file)) || inside(canonical, resolve(file))) {
-      throw new Error('authorization ledger must be outside sandbox-writable temporary roots')
+// Resolve the nearest existing parent before a first save. Dangling links fail closed.
+function canonical(path) {
+  let parent = resolve(path)
+  while (!lstatSync(parent, { throwIfNoEntry: false })) {
+    if (parent === dirname(parent)) throw new Error('cannot resolve ledger location')
+    parent = dirname(parent)
+  }
+  return resolve(realpathSync(parent), relative(parent, path))
+}
+
+function checkLocation(file, workspace) {
+  const actual = canonical(file)
+  for (const root of ['/tmp', tmpdir(), workspace].filter(Boolean)) {
+    if (inside(resolve(root), file) || inside(canonical(root), actual)) {
+      throw new Error('authorization ledger must be outside workspace and temporary locations')
     }
   }
-  if (inside(resolve(cwd), resolve(file))) throw new Error('authorization ledger must be outside the session workspace')
-  let parent = dirname(resolve(file))
-  while (!existsSync(parent)) parent = dirname(parent)
-  const actual = resolve(realpathSync(parent), relative(parent, resolve(file)))
-  for (const root of ['/tmp', tmpdir()]) {
-    if (existsSync(root) && inside(realpathSync(root), actual)) throw new Error('authorization ledger must be outside sandbox-writable temporary roots')
-  }
-  if (inside(realpathSync(cwd), actual)) throw new Error('authorization ledger must be outside the session workspace')
 }
 
-/** Read only regular files, refusing symlinks and corrupt authorization data. */
-function readLedger(file) {
-  if (!existsSync(file)) return { version: 1, grants: {} }
-  if (!lstatSync(file).isFile()) throw new Error('authorization ledger must be a regular file')
+function validGrant(grant) {
+  if (!grant || typeof grant.workspace !== 'string' || !isAbsolute(grant.workspace)
+    || resolve(grant.workspace) !== grant.workspace || typeof grant.tool !== 'string' || !grant.tool.trim()
+    || grant.permission !== 'danger-full-access' || !Array.isArray(grant.prefix)
+    || !grant.prefix.every(word => typeof word === 'string')) return false
+  const proposal = proposeRule(grant.prefix.join(' '))
+  return proposal.ok && proposal.command === grant.prefix[0] && proposal.args.length + 1 === grant.prefix.length
+    && proposal.args.every((arg, i) => arg === grant.prefix[i + 1])
+}
+
+function matches(entry, grant) {
+  return entry.workspace === grant.workspace && entry.tool === grant.tool && entry.permission === grant.permission
+    && entry.prefix.length === grant.prefix.length && entry.prefix.every((word, i) => word === grant.prefix[i])
+}
+
+function readText(file) {
+  const stat = lstatSync(file, { throwIfNoEntry: false })
+  if (!stat) return undefined
+  if (!stat.isFile()) throw new Error('authorization ledger must be a regular file')
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
-  let data
-  try { data = JSON.parse(readFileSync(fd, 'utf8')) } finally { closeSync(fd) }
-  if (data?.version !== 1 || data.grants === null || typeof data.grants !== 'object' || Array.isArray(data.grants)) {
-    throw new Error('invalid authorization ledger')
-  }
-  return data
+  try { return readFileSync(fd, 'utf8') } finally { closeSync(fd) }
 }
 
-/** Issue and verify opaque grants stored outside the writable workspace. */
-export function createGrantStore(file) {
+function decode(text) {
+  if (text === undefined) return []
+  const data = JSON.parse(text)
+  if (data?.version !== 2 || !Array.isArray(data.grants)) throw new Error('invalid authorization ledger')
+  const ids = new Set()
+  for (const entry of data.grants) {
+    if (!validGrant(entry) || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id)
+      || Object.keys(entry).some(key => !['id', 'workspace', 'tool', 'prefix', 'permission'].includes(key))) {
+      throw new Error('invalid authorization record')
+    }
+    ids.add(entry.id)
+  }
+  return data.grants
+}
+
+export function createGrantStore(file = ledgerPath()) {
+  // Serialize Host and CLI writers across processes. A failed edit never replaces the old ledger.
+  function update(workspace, edit, beforeCommit) {
+    checkLocation(file, workspace)
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+    checkLocation(file, workspace)
+    const lock = file + '.lock'
+    const lockFd = openSync(lock, 'wx', 0o600)
+    try {
+      const original = readText(file)
+      const grants = decode(original)
+      const result = edit(grants)
+      const text = JSON.stringify({ version: 2, grants }, null, 2) + '\n'
+      const temp = file + '.' + randomUUID() + '.tmp'
+      const fd = openSync(temp, 'wx', 0o600)
+      try {
+        try {
+          writeFileSync(fd, text)
+          fsyncSync(fd)
+        } finally { closeSync(fd) }
+        checkLocation(file, workspace)
+        if (readText(file) !== original || readText(temp) !== text) throw new Error('authorization ledger changed')
+        beforeCommit()
+        renameSync(temp, file)
+        return result
+      } finally {
+        if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp)
+      }
+    } finally {
+      closeSync(lockFd)
+      unlinkSync(lock)
+    }
+  }
+
   return {
-    idFor(grant) {
-      checkLocation(file, grant.cwd)
-      const data = readLedger(file)
-      return Object.keys(data.grants).find(id => data.grants[id] === payload(grant)) ?? randomUUID()
+    list() {
+      checkLocation(file)
+      return decode(readText(file))
     },
-    issue(grant, requestedId) {
-      checkLocation(file, grant.cwd)
-      const data = readLedger(file)
-      const value = payload(grant)
-      const prior = Object.keys(data.grants).find(id => data.grants[id] === value)
-      if (prior !== undefined && requestedId === undefined) return prior
-      const id = requestedId ?? randomUUID()
-      data.grants[id] = value
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-      checkLocation(file, grant.cwd)
-      const temp = `${file}.${randomUUID()}.tmp`
-      const fd = openSync(temp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600)
-      try {
-        writeFileSync(fd, JSON.stringify(data))
-        fsyncSync(fd)
-      } finally { closeSync(fd) }
-      try { renameSync(temp, file) } finally { if (existsSync(temp)) unlinkSync(temp) }
-      return id
+    issue(grant, beforeCommit = () => {}) {
+      if (!validGrant(grant)) throw new Error('invalid authorization scope')
+      return update(grant.workspace, grants => {
+        const existing = grants.find(entry => matches(entry, grant))
+        if (existing) return existing.id
+        const id = randomUUID()
+        grants.push({ id, ...grant })
+        return id
+      }, beforeCommit)
     },
-    verify(grant, id) {
+    verify(grant) {
       try {
-        checkLocation(file, grant.cwd)
-        const ledger = readLedger(file)
-        return typeof id === 'string' && Object.hasOwn(ledger.grants, id)
-          && ledger.grants[id] === payload(grant)
+        if (!validGrant(grant)) return false
+        checkLocation(file, grant.workspace)
+        return decode(readText(file)).some(entry => matches(entry, grant))
       } catch {
-        // Missing, corrupt, or workspace-writable authorization is never a grant.
         return false
       }
+    },
+    revoke(id) {
+      return update(undefined, grants => {
+        const index = grants.findIndex(entry => entry.id === id)
+        if (index < 0) throw new Error('unknown grant id')
+        grants.splice(index, 1)
+      }, () => {})
     },
   }
 }

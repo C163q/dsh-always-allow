@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 - 2026-12-25
 
-- Add Harness 0.4.x, Cordis 4.2.2 prereleases and permission-rules 0.9.x–0.10.x to the supported ranges. See [dependency compatibility](docs/development.md#dependency-compatibility) for the 0.4.0-alpha.1 npm peer conflict.
-- Honor project trust when offering, saving and reusing permanent approvals. Include session profiles, tool effects and the execution host when checking current policy.
+### Breaking changes
+
+- Run independently of `dsh-permission-rules` and YAML. Only local `danger-full-access` approvals can create and use grants. Ordinary tool approvals stay with the Host and its other plugins.
+- Save new grants in `$DSH_HOME/always-allow/grants-v2.json`. Leave old grant and YAML files untouched. Reapprove each prefix explicitly after upgrading.
+- Ignore the old `rulesFile` option and remove the `./rules-file` export and YAML pruning scripts. Other policy plugins still control their own rules and reload behavior.
+
+### Added
+
+- List and revoke individual grants with `dsh-always-allow list` and `dsh-always-allow revoke <id>`.
+- Support Harness 0.4.x and Cordis 4.2.2 prereleases. Exercise revocation in both Web approval flows.
 
 ## v0.3.2 - 2026-12-14
 

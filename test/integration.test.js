@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { PermissionRulesRuntime, resolveConfig } from 'dsh-permission-rules'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import * as plugin from '../src/index.js'
 
@@ -20,9 +18,7 @@ async function setup(t, config = {}, connection = {requestRejection: req => req.
   app.provide('webServer', { register(route) { routes.push(route); return () => routes.splice(routes.indexOf(route),1) } })
   app.provide('connection', connection)
   const file = join(cwd,'rules.yaml')
-  const engine = new PermissionRulesRuntime(app, resolveConfig({ rulesFile:file, watch:false, builtin:{enabled:false}, network:{enabled:false, injectEnv:false} }))
-  app.provide('permissionRulesRuntime',engine)
-  app.on('tools/pre-execute',(exec,next)=>engine.preExecute(exec,next))
+  const ledger = join(home, 'always-allow', 'grants-v2.json')
   const fiber = app.plugin({name:plugin.name, inject:plugin.inject, apply:plugin.apply}, {rulesFile:file,autoApproveEscalation:true,...config})
   await fiber
   t.after(()=>fiber.dispose())
@@ -36,7 +32,7 @@ async function setup(t, config = {}, connection = {requestRejection: req => req.
     await route.handler({method:'POST',url:'/always-allow/'+endpoint,headers,async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(body))}}, {writeHead(status){result={status}},end(text){result.body=JSON.parse(text)}}, peer)
     return result
   }
-  return {app,root,cwd,home,file,engine,exec,req,flow,http,agent,route}
+  return {app,root,cwd,home,file,ledger,exec,req,flow,http,agent,route}
 }
 const identity = {sessionId:'s1',callId:'c1'}
 const settle = async () => { for(let i=0;i<12;i++) await Promise.resolve() }
@@ -50,6 +46,7 @@ async function pendingApproval(f) {
 
 test('saving a live scoped approval enables the next matching escalation before browser forwarding',async t=>{
   const f=await setup(t)
+  await writeFile(f.file, 'rules: []\n')
   await f.flow('tools/pre-execute',f.exec,async()=>({kind:'allow'}))
   await f.flow('tools/execute',f.exec,async()=>{
     const pending=await pendingApproval(f)
@@ -58,7 +55,8 @@ test('saving a live scoped approval enables the next matching escalation before 
     assert.equal(p.body.hostAccess,true)
     const save=await f.http('save',{...identity,approvalToken:p.body.approvalToken,allowHost:true})
     assert.equal(save.body.ok,true)
-    assert.match(await readFile(f.file,'utf8'),/dsh-always-allow\/v1\/danger-full-access/)
+    assert.deepEqual(JSON.parse(await readFile(f.ledger, 'utf8')).grants[0].prefix, ['git', 'status'])
+    assert.equal(await readFile(f.file, 'utf8'), 'rules: []\n')
     pending.answer('allowed-once'); assert.equal(await pending.response,'allowed-once')
     return {}
   })
@@ -77,20 +75,44 @@ test('tracked calls alone do not permit saving and answered approvals expire',as
   const f=await setup(t)
   await f.flow('tools/pre-execute',f.exec,async()=>({kind:'allow'}))
   assert.equal((await f.http('propose',identity)).body.ok,false)
-  const p=await pendingApproval(f)
-  const proposal=(await f.http('propose',identity)).body
-  p.answer('rejected'); await p.response
-  assert.equal((await f.http('save',{...identity,approvalToken:proposal.approvalToken,allowHost:true})).body.ok,false)
-  await assert.rejects(readFile(f.file),/ENOENT/)
+  await f.flow('tools/execute', f.exec, async () => {
+    const p = await pendingApproval(f)
+    const proposal = (await f.http('propose', identity)).body
+    assert.equal(proposal.ok, true)
+    p.answer('rejected')
+    await p.response
+    assert.equal((await f.http('save', { ...identity, approvalToken: proposal.approvalToken, allowHost: true })).body.ok, false)
+  })
+  await assert.rejects(readFile(f.ledger), /ENOENT/)
 })
 
-test('the pre-execute tracker preserves an earlier ask or deny',async t=>{
-  const f=await setup(t)
-  await writeFile(f.file,'rules:\n - match: {tools: [bash]}\n   action: ask\n   reason: confirmation\n')
-  assert.equal((await f.flow('tools/pre-execute',f.exec,async()=>({kind:'allow'}))).kind,'ask')
-  const p=await pendingApproval(f)
-  assert.equal((await f.http('propose',identity)).body.ok,true)
-  p.answer('rejected');await p.response
+test('disabled, ordinary, remote and mismatched approvals never offer grants', async t => {
+  const f = await setup(t)
+  for (const kind of ['ordinary', 'remote', 'wrong-agent', 'different-target', 'not-dispatching', 'unknown-tool']) {
+    const exec = { ...f.exec, callId: kind, arguments: { ...f.exec.arguments } }
+    const req = { ...f.req, callId: kind }
+    if (kind === 'ordinary') req.reason = 'approval from another plugin'
+    if (kind === 'remote') exec.host = { id: 'remote' }
+    if (kind === 'wrong-agent') req.agent = { ...f.agent }
+    if (kind === 'different-target') exec.arguments.sandbox_permissions = 'workspace-write'
+    if (kind === 'unknown-tool') exec.name = req.toolName = 'custom'
+    await f.flow('tools/pre-execute', exec, async () => ({ kind: 'allow' }))
+    const attempt = () => f.flow('approval/request', req, async () => {
+      assert.equal((await f.http('propose', { ...identity, callId: kind })).body.ok, false, kind)
+      return 'rejected'
+    })
+    if (kind === 'not-dispatching') await attempt()
+    else await f.flow('tools/execute', exec, attempt)
+  }
+})
+
+test('disabled automatic escalation offers no save option', async t => {
+  const f = await setup(t, { autoApproveEscalation: false })
+  await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'allow' }))
+  await f.flow('tools/execute', f.exec, () => f.flow('approval/request', f.req, async () => {
+    assert.equal((await f.http('propose', identity)).body.ok, false)
+    return 'rejected'
+  }))
 })
 
 test('missing authentication service fails closed and an untrusted request never writes',async t=>{
@@ -112,7 +134,7 @@ test('the authenticated Web route accepts only an admitted live owner Peer on ne
   const owner = { principal: { kind: 'owner' }, signal: new AbortController().signal }
   const guest = { ...owner, principal: { kind: 'guest' } }
   const disposedOwner = { ...owner, signal: AbortSignal.abort() }
-  const ledger = join(f.home, 'always-allow', 'grants.json')
+  const ledger = f.ledger
 
   await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'allow' }))
   await f.flow('tools/execute', f.exec, async () => {
@@ -138,8 +160,8 @@ test('the authenticated Web route accepts only an admitted live owner Peer on ne
       const saved = await f.http('save', save, {}, owner)
       assert.equal(saved.status, 200)
       assert.equal(saved.body.ok, true)
-      assert.match(await readFile(f.file, 'utf8'), /dsh-always-allow\/v1\/danger-full-access/)
-      assert.match(await readFile(ledger, 'utf8'), /git status/)
+      await assert.rejects(readFile(f.file), /ENOENT/)
+      assert.deepEqual(JSON.parse(await readFile(ledger, 'utf8')).grants[0].prefix, ['git', 'status'])
     } finally {
       pending.answer('allowed-once')
       await pending.response
@@ -150,9 +172,16 @@ test('the authenticated Web route accepts only an admitted live owner Peer on ne
 test('same call id in another session cannot read or spend an approval',async t=>{
   const f=await setup(t)
   await f.flow('tools/pre-execute',f.exec,async()=>({kind:'allow'}))
-  const p=await pendingApproval(f)
-  assert.equal((await f.http('propose',{sessionId:'s2',callId:'c1'})).body.ok,false)
-  p.answer('rejected');await p.response
+  await f.flow('tools/execute', f.exec, async () => {
+    const p = await pendingApproval(f)
+    assert.equal((await f.http('propose', { sessionId: 's2', callId: 'c1' })).body.ok, false)
+    const proposal = (await f.http('propose', identity)).body
+    assert.equal(proposal.ok, true)
+    f.exec.arguments.command = 'git diff'
+    assert.equal((await f.http('save', { ...identity, approvalToken: proposal.approvalToken, allowHost: true })).body.ok, false)
+    p.answer('rejected')
+    await p.response
+  })
 })
 
 test('overlapping identical call ids are quarantined until all executions finish',async t=>{
@@ -172,30 +201,46 @@ test('overlapping identical call ids are quarantined until all executions finish
   await f.app.waterfall(scopeTarget(f.agent,f.agent),'tools/post-execute',first,{},async()=>({kind:'accept'}))
 })
 
-test('project trust is required for proposals and rechecked on save, including symlinked directories', async t => {
-  const f = await setup(t, { rulesFile: '.dsh/rules.yaml' })
-  const config = { ...f.engine.config, rulesFile: '.dsh/rules.yaml', projectRules: 'restrict-only', trustedProjectRoots: [] }
-  f.engine.setConfigSource(() => config)
+test('a later outer listener can turn allow into ask without exposing a permanent approval', async t => {
+  const f = await setup(t)
+  f.app.on('tools/pre-execute', async (_exec, next) => {
+    await next()
+    return { kind: 'ask', reason: 'outer policy' }
+  }, { prepend: true })
+  const gate = await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'allow' }))
+  assert.equal(gate.kind, 'ask')
+  await f.flow('approval/request', { ...f.req, reason: gate.reason }, async () => 'allowed-once')
+  await f.flow('tools/execute', f.exec, () => f.flow('approval/request', f.req, async () => {
+    assert.equal((await f.http('propose', identity)).body.ok, false)
+    return 'rejected'
+  }))
+})
+
+test('an ask stays in the duplicate-id quarantine until execution finishes', async t => {
+  const f = await setup(t)
+  await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'ask', reason: 'other' }))
+  const second = { ...f.exec, arguments: { ...f.exec.arguments, command: 'git diff' } }
+  await f.flow('tools/pre-execute', second, async () => ({ kind: 'allow' }))
+  await f.flow('tools/execute', second, () => f.flow('approval/request', f.req, async () => {
+    assert.equal((await f.http('propose', identity)).body.ok, false)
+    return 'rejected'
+  }))
+  await f.app.waterfall(scopeTarget(f.agent, f.agent), 'tools/post-execute', f.exec, {}, async () => ({ kind: 'accept' }))
+})
+
+test('an aborted execution invalidates a live approval before the UI answers', async t => {
+  const f = await setup(t)
+  const controller = new AbortController()
+  f.exec.signal = controller.signal
   await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'allow' }))
-  const pending = await pendingApproval(f)
-  try {
-    assert.equal((await f.http('propose', identity)).body.code, 'untrusted-project')
-    config.trustedProjectRoots = [f.cwd]
+  await f.flow('tools/execute', f.exec, async () => {
+    const p = await pendingApproval(f)
     const proposal = (await f.http('propose', identity)).body
     assert.equal(proposal.ok, true)
-    const body = { ...identity, approvalToken: proposal.approvalToken, allowHost: true }
-    config.trustedProjectRoots = []
-    assert.equal((await f.http('save', body)).body.code, 'untrusted-project')
-    config.trustedProjectRoots = [f.cwd]
-    const outside = f.cwd + '-other'
-    await mkdir(outside)
-    await symlink(outside, join(f.cwd, '.dsh'), 'junction')
-    assert.equal((await f.http('propose', identity)).body.code, 'untrusted-project')
-    assert.equal((await f.http('save', body)).body.ok, false)
-    await assert.rejects(readFile(join(outside, 'rules.yaml')), /ENOENT/)
-    await assert.rejects(readFile(join(f.home, 'always-allow/grants.json')), /ENOENT/)
-  } finally {
-    pending.answer('rejected')
-    await pending.response
-  }
+    controller.abort()
+    assert.equal((await f.http('save', { ...identity, approvalToken: proposal.approvalToken, allowHost: true })).body.ok, false)
+    p.answer('cancelled')
+    await p.response
+  })
+  await assert.rejects(readFile(f.ledger), /ENOENT/)
 })

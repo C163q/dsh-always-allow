@@ -1,32 +1,27 @@
-# Saved prefix rules
+# 宿主授权文件
 
-New rules match the literal command string in `match.params.command`. The engine treats legacy `argv.args` as token membership, which cannot express an ordered literal prefix.
+0.4.0 起，插件在 `$DSH_HOME/always-allow/grants-v2.json` 中保存用户明确批准的本地沙箱外执行权限。只有当前审批卡可以创建授权。[查看和撤销](../README.md#revoke)使用同一文件。
 
-A glob-mode rule for `git status` has this structure (ids and reason shortened):
-
-```yaml
-rules:
-  - match:
-      tools: [bash]
-      params:
-        command:
-          - git status
-          - git status *
-          - '!*[!A-Za-z0-9_@+=:,./ -]*'
-    action: allow
-    reason: 'Always allow git status with danger-full-access in this workspace'
-    tags:
-      - dsh-always-allow/v1/danger-full-access
-      - dsh-always-allow/prefix/git status
-      - dsh-always-allow/grant/opaque-id
+```json
+{
+  "version": 2,
+  "grants": [
+    {
+      "id": "56d325e1-b459-4cf1-88fb-e3b2830d83ff",
+      "workspace": "/example/project",
+      "tool": "bash",
+      "prefix": ["git", "status"],
+      "permission": "danger-full-access"
+    }
+  ]
+}
 ```
 
-The two positive patterns cover the exact prefix and a space-delimited continuation. The negative pattern rejects characters outside the supported plain-command grammar. Regex-mode saves use an anchored expression for the same grammar. The exact approved tool is retained. Existing comments, flow/block lists, and earlier rule order are preserved through YAML document edits; malformed YAML, duplicate keys, aliases, custom tags, unsupported rule schema, and changed files are refused before commit.
+- `id` 供本地撤销使用。Web 客户端不能指定授权范围或记录 ID。
+- `workspace` 是会话工作区的绝对路径。同一路径下的多个会话共享授权。授权不绑定仓库提交、分支或目录内容，替换工作区内容前请检查已保存的授权。
+- `tool` 和 `permission` 必须与当前请求完全一致。保存在一个工具上的授权不能用于另一个工具。
+- `prefix` 是一个命令词或命令词加一个子命令。每次都对完整命令重新执行[前缀检查](../README.md#prefixes)，再逐词精确比较。没有通配符或正则表达式解释。
 
-The tags alone confer no host access. The opaque id must refer to an exact record in `$DSH_HOME/always-allow/grants.json`, outside model-writable roots. Hand-written or copied allow rules do not create records. Ordinary approvals and saves with automatic escalation disabled carry no host grant tags.
+每次自动审批都会重新读取文件。文件不存在、损坏、版本不兼容、位置不安全或授权已撤销时，回到常规审批。写入时使用互斥锁、同目录临时文件和原子替换。保存前再次检查审批、调用和请求的有效性。旧格式文件及工作区规则不参与匹配。
 
-Permission-rules 0.9 and later apply source trust separately from compilation. Under `projectRules: restrict-only`, a relative rule file must resolve inside a [trusted root](../README.md#install-and-configure) to offer, save or reuse an allow rule. An absolute `rulesFile` follows the engine's operator-configured policy. Withdrawing trust stops automatic approvals and preserves the stored entries.
-
-First-match deny/ask precedence remains unchanged. New entries append after existing entries. If the first policy hit is an ordinary allow, a later explicit grant rule may authorize host access only for its matching prefix and exact host-ledger scope. This lets a user reauthorize a legacy prefix without reordering or changing the legacy policy. Both the ordinary policy decision and the explicit grant must permit the current invocation.
-
-See [Revoke](../README.md#revoke) for instructions on withdrawing the workspace rule and its host authorization.
+具有宿主文件写权限的进程可以修改授权。保护整个 `DSH_HOME`，不要把它放在工作区、临时目录或模型可写的挂载点中。

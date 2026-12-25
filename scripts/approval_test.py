@@ -45,23 +45,10 @@ def main() -> int:
                         help="seconds to wait for the approval state")
     parser.add_argument("--shot", default=".tmp/approval.png",
                         help="screenshot written when the approval appears")
-    parser.add_argument("--prune", action="store_true",
-                        help="remove this plugin's saved rules first, so a re-run still raises an approval")
     parser.add_argument("--keep-open", action="store_true",
                         help="leave the page open so the panel can be inspected by hand")
     args = parser.parse_args()
     prompt = args.prompt or escalation_prompt()
-
-    if args.prune:
-        from rules import default_rules_file, prune
-
-        existing = default_rules_file()
-        if existing.exists():
-            rewritten, removed = prune(existing.read_text(), plugin_saved=True)
-            if removed:
-                existing.write_text(rewritten)
-                for line in removed:
-                    print(f"pruned {line}")
 
     url = instance_url()
     shot = Path(args.shot)
@@ -94,6 +81,8 @@ def main() -> int:
                 page.wait_for_timeout(2_500)
                 break
 
+        if page.locator(PANEL_CARD).count():
+            page.locator('.always-allow__btn--forever').wait_for(state='visible', timeout=15000)
         page.screenshot(path=str(shot))
 
         if not seen:

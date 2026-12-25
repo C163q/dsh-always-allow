@@ -1,109 +1,94 @@
 # dsh-always-allow
 
-Adds **Always allow `<command prefix>`** to DeepSeek Harness Web approvals. With explicit opt-in, a prefix saved during a `danger-full-access` approval can answer future matching sandbox requests automatically.
+在 DeepSeek Harness Web 中，为本地 Shell 的 `danger-full-access` 审批增加“永久放行”按钮。首次确认后，同一工作区、同一工具、同一命令前缀的后续提权请求可以自动通过。
+
+**0.4.0 可独立运行。** 无需安装 `dsh-permission-rules`，也无需信任项目中的规则文件。插件只处理沙箱外执行的审批。普通工具审批仍由 DSH 和已启用的策略插件处理。
 
 ## Install and configure
 
-Requires a compatible `dsh-permission-rules` 0.7.x through 0.10.x release **enabled in the same profile**. Check the [dependency guide](docs/development.md#dependency-compatibility) for Node.js requirements and the npm peer conflict on Harness 0.4.0-alpha.1. Install this checkout with your usual CLI:
+在 Harness 源码目录安装插件。
 
 ```sh
 pnpm dsh plugin --profile web add /absolute/path/to/dsh-always-allow
 ```
 
-On Harness versions with owner and guest access, sign in as the owner to save permanent approvals.
-
-Set both rows in `$DSH_HOME/profiles/web/cordis.patch.yml` (default DSH_HOME: `~/.dsh`). This example uses the row id from permission-rules 0.10.6. Keep the id from your installed bundle, such as `permission-rules` on older versions.
-
-With permission-rules 0.9 or later, project files default to `restrict-only`. Replace the example path with a workspace you trust. **Every matching project allow rule under that root becomes eligible**, including rules already in the repository. Review those files first. Omit `trustedProjectRoots` on versions before 0.9.
+在 Web profile 的 `$DSH_HOME/profiles/web/cordis.patch.yml` 中启用以下配置。`DSH_HOME` 默认为 `~/.dsh`。一个配置行会整体替换同名行的配置。
 
 ```yaml
-- id: perrylink-permission-rules
-  config:
-    rulesFile: .dsh/rules.yaml
-    trustedProjectRoots:
-      - /absolute/path/to/trusted-workspace
-    badFilePolicy: fail
-    patternMode: glob
-    watch: true
-    network:
-      enabled: false
-      injectEnv: false
-  disabled: false
 - id: always-allow
   config:
-    rulesFile: .dsh/rules.yaml
     toolNames: [bash, pwsh]
     maxTracked: 128
     autoApproveEscalation: true
   disabled: false
 ```
 
-`autoApproveEscalation` defaults to **false**. Enable it to use persistent sandbox approvals; the approval card then explains that saving grants the displayed prefix and later arguments `danger-full-access` in this workspace. Ordinary approvals saved outside an actual sandbox escalation create ordinary allow rules only.
+运行 `pnpm dsh web`。支持访客访问的版本需要以所有者身份登录。如果使用 dshmarket，还要在插件页面确认已启用本插件。
 
-Start with `pnpm dsh web`. If the profile uses dshmarket, also enable **both** plugins in its UI: the market's disabled list overrides an enabled YAML row. The example disables permission-rules' network proxy; this plugin never changes proxy environment variables.
-
-| Option | Default | Meaning |
+| 配置 | 默认值 | 用途 |
 | --- | --- | --- |
-| `rulesFile` | `.dsh/rules.yaml` | Relative to the requesting session workspace; must match permission-rules. Absolute paths are supported. |
-| `toolNames` | `[bash, pwsh]` | Tools whose arguments include a `command` string. A saved rule applies only to the tool being approved. |
-| `maxTracked` | `128` | Maximum calls eligible for the permanent-approval UI. Evicted calls still require human approval. |
-| `autoApproveEscalation` | `false` | Permit new explicit grants to answer `danger-full-access` requests. Turning it off stops automatic escalation approvals. |
+| `autoApproveEscalation` | `false` | 开启后才提供永久放行并使用已保存的授权。关闭会保留记录。 |
+| `toolNames` | `[bash, pwsh]` | 可授权的 Shell 工具名。工具必须提供 `command` 字符串和标准沙箱提权参数。 |
+| `maxTracked` | `128` | 最多可参与永久放行的并发调用数。超出后，最早的调用只能走常规审批。 |
+
+## 从 0.3.x 升级
+
+1. 删除本插件配置中的 `rulesFile`。新版会忽略这个旧字段。确认 `autoApproveEscalation` 已开启。
+2. **对需要保留的前缀重新点击一次永久放行。** 新版不读取、不迁移、不修改旧的 `.dsh/rules.yaml` 和 `$DSH_HOME/always-allow/grants.json`。这避免了恢复已通过删除 YAML 规则撤销的旧权限。
+3. 如果仍需要通用命令规则、网络策略等功能，可以继续启用 `dsh-permission-rules`。它仍可能使用原有 YAML，请单独检查其中的规则。无需为本插件配置 `trustedProjectRoots`。
 
 ## Permission boundaries
 
-There are two independent questions: the `tools/pre-execute` permission decision and the sandbox request raised inside the tool body. The plugin always delegates the first question. It answers the second only when all of these hold:
+本插件先让 DSH 完成工具执行前的权限检查。只有原始决定为 `allow`，工具已开始执行且实际请求本地 `danger-full-access` 时，才考虑永久授权。其他插件拒绝的调用不会执行。要求人工确认的 `ask` 即使被允许一次，本次调用的提权仍需单独审批。DSH 的 `never` 策略仍有效。
 
-- A live, unambiguous invocation belongs to the same agent, session, tool, and call id, and its final pre-execute decision was allow.
-- Its current command is a supported literal prefix, and its actual target and justification match the sandbox question.
-- The first matching ordinary policy rule under the engine's current configuration is allow, and an explicit grant rule also matches. The plugin uses the engine's public compiler and matcher on current file bytes, preserving deny/ask precedence without relying on optional audit events or cached compilation.
-- The rule references a matching authorization in the host ledger at `$DSH_HOME/always-allow/grants.json`. Each authorization binds the workspace, rules file, tool, prefix, and target mode.
+新版直接使用 DSH 对当前调用的决定，不再重新编译项目 YAML。修改其他插件的规则何时生效，取决于对应插件。普通工具审批不再提供永久放行。
 
-The ledger must be outside the session workspace **and** OS temporary writable roots (`/tmp` and `os.tmpdir()`), including symlink aliases. A workspace rule cannot manufacture or widen a ledger record. Reading an authorization id does not grant permission to change its scope. Keep DSH_HOME outside every model-writable directory; custom executors or extra writable mounts must preserve this condition. The plugin cannot protect authorization from an already unrestricted host process or a user-approved command that can modify DSH_HOME.
-
-**Legacy allow rules never gain host access automatically.** Existing `argv` rules are preserved, but require a new explicit click to obtain a host grant. The old `argv.args` format matches argument tokens anywhere; it is not a literal prefix. New rules constrain the raw command, its word boundary, and its character grammar.
-
-When Harness asks for approval, you can still allow once or reject if the plugin cannot offer a permanent grant. See [Troubleshooting](docs/troubleshooting.md) if the button is absent or a repeat still asks.
+**请将 `DSH_HOME` 放在所有模型可写目录之外。** 插件会检查当前工作区、系统临时目录和符号链接指向的位置。使用多个工作区、自定义执行器或额外可写挂载时，也要保证它们无法改写宿主授权文件。已获沙箱外权限的进程可能修改宿主文件。
 
 ## Prefixes
 
-The permanent approval button shows the full prefix followed by `*`. Long prefixes wrap across lines.
+按钮显示完整前缀和末尾的 `*`。后续简单参数可以变化。长前缀自动换行。
 
-| Command | Offered prefix |
+| 命令 | 可保存的前缀 |
 | --- | --- |
 | `git status --short` | `git status` |
 | `npm install pkg` | `npm install` |
 | `ls -la` | `ls` |
-| `bin/fff-timer-query --status` | `bin/fff-timer-query`, with a yellow risk panel |
-| `/usr/bin/git status -s` | `/usr/bin/git status`, with a yellow risk panel |
-| `git` | None: needs a subcommand |
-| `rm -rf build`, `bash script.sh` | None: excluded command |
-| `git status; other`, multiline commands, redirects | None: compound command |
-| `LANG=C git status`, `"git" status` | None: unsupported command syntax |
+| `bin/fff-timer-query --status` | `bin/fff-timer-query`，显示黄色风险提示 |
+| `/usr/bin/git status -s` | `/usr/bin/git status`，显示黄色风险提示 |
+| `git`、`git --version` | 无，缺少可授权的子命令 |
+| `rm -rf build`、`bash script.sh` | 无，命令被排除 |
+| `git status; other`、多行命令、重定向 | 无，包含复合语法 |
+| `LANG=C git status`、`"git" status` | 无，不支持该语法 |
 
-Executable paths preserve the full literal spelling: `bin/probe`, `./bin/probe`, and `/opt/bin/probe` are separate prefixes. Relative and absolute forward-slash paths without quoting or expansions are supported. Existing exclusions and required subcommands are checked against the basename, case-insensitively, including common `.exe`, `.com`, `.cmd`, and `.bat` endings. These name checks do not establish the executable's identity.
+`bin/probe`、`./bin/probe`、`/opt/bin/probe` 分别授权。可执行路径使用完整写法，排除项和子命令要求按文件名判断，忽略大小写及常见的 Windows 可执行后缀。
 
-For a path prefix, the permanent-approval button sits inside a yellow frame with a risk explanation: the file may be replaced, a symlink may be redirected, relative paths depend on the execution directory, and later arguments are also allowed. The server requires an explicit path-risk acknowledgement from the client before saving, so an older client cannot silently grant a path without this UI.
-
-Later simple arguments remain free. A prefix such as `npm install` can execute package scripts. Use **Allow once** if a prefix would grant more access than you intend.
+**授权不会固定可执行文件内容。** 替换文件、改变符号链接或执行目录、传入不同参数，都可能改变执行结果。例如 `npm install` 可以执行包脚本。范围过大时请选“允许一次”。
 
 ## Revoke
 
-Set `autoApproveEscalation: false` to stop all automatic grants. Remove or narrow the workspace rule to stop matching it immediately; an earlier deny/ask still wins. To permanently revoke a stored authorization against restoration of an old workspace rule, stop the Web service and remove its id from `$DSH_HOME/always-allow/grants.json` (or remove that ledger to revoke all grants). A missing ledger fails closed. Restart afterwards.
+在本插件源码目录中，使用与 Web 服务相同的 `DSH_HOME` 查看授权，并用列表中的 `id` 撤销一条记录。
 
-The ledger is host policy: backing up a workspace alone does not transfer host access to another workspace or machine.
+```sh
+node src/manage.js list
+node src/manage.js revoke <id>
+```
+
+如果安装环境提供 npm 命令入口，也可使用 `dsh-always-allow list` 和 `dsh-always-allow revoke <id>`。撤销从下次请求起生效，已经执行的命令不受影响。要暂停全部授权，可关闭 `autoApproveEscalation` 并重新加载插件。
+
+详见[授权文件格式](docs/rules-format.md)和[故障排查](docs/troubleshooting.md)。
 
 ## File responsibilities
 
-- `src/index.js`: plugin entry, call and approval lifecycles, HTTP admission, and atomic rule writes.
-- `src/prefix.js`: pure command-prefix derivation, syntax restrictions, excluded commands, and executable-path risk metadata.
-- `src/escalation.js`: project rule trust checks and automatic escalation decisions using current policy and host authorization together.
-- `src/grants.js`: host authorization records stored outside the workspace.
-- `src/endpoints.js`: propose/save operations for pending approvals, one-shot tokens, and explicit risk acknowledgement.
-- `src/rules-file.js`: rule serialization and YAML document edits that preserve comments and order.
-- `src/client.js`: browser module loaded through `window.__ModuleLoader__`; uses platform-provided React without a separate build step.
-- `test/`: Node tests that verify permission semantics with real Cordis, the Harness tool/approval/Session pipeline, and the permission-rules compiler/matcher.
-- `scripts/`: isolated Web instances, Playwright/Chromium checks, and session-event verification.
+- `src/index.js` 管理调用生命周期、Cordis 监听器和 Web 身份验证。
+- `src/config.js` 校验配置并提供默认值。
+- `src/prefix.js` 解析命令，限制可保存的前缀并标记路径风险。
+- `src/escalation.js` 校验实际提权请求并判断是否存在匹配授权。
+- `src/grants.js` 校验、读取和原子更新宿主授权文件。
+- `src/endpoints.js` 处理待审批调用的提案、一次性令牌和显式同意。
+- `src/manage.js` 提供查看和撤销授权的本地命令。
+- `src/client.js` 通过 `window.__ModuleLoader__` 使用平台 React 渲染审批卡。
+- `test/` 覆盖授权语义、持久化和真实 Harness 工具执行流程。
+- `scripts/` 提供隔离 Web 验证、截图和会话事件检查。
 
-See [Development](docs/development.md) for tests and isolated Web verification, and [Saved prefix rules](docs/rules-format.md) for the generated policy format.
-
-Apache-2.0.
+[开发与验证](docs/development.md) · [Apache-2.0](LICENSE)

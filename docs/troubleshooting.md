@@ -1,27 +1,18 @@
-# Troubleshooting
+# 故障排查
 
-## No permanent-approval button
+## 没有永久放行按钮
 
-If the card reports an untrusted project, check [project rule trust](../README.md#install-and-configure). For permission-rules 0.9 and later, verify that the resolved rule file is under a trusted root, including after following directory symlinks. Check the bundle row id when upgrading. The 0.10.6 bundle uses `perrylink-permission-rules`.
+1. 检查当前 Web profile 是否启用了本插件及 `autoApproveEscalation`。使用 dshmarket 时检查禁用列表。参见[安装配置](../README.md#install-and-configure)。
+2. 检查当前审批的原因。只有本地 Shell 工具请求 `danger-full-access` 时才可能显示按钮。普通审批、远程调用、其他插件返回 `ask` 的调用均不提供永久放行。
+3. 确认命令符合[前缀要求](../README.md#prefixes)。复合命令、缺少子命令等会显示简短说明。被排除的命令和不支持的 Shell 语法只保留常规选项。
+4. 检查 `/always-allow/propose` 和 `/always-allow/save`。401 或 403 时确认使用同一服务的登录地址和所有者身份。503 表示身份验证服务不可用。已结束、已取消、超出追踪上限或标识冲突的调用不能保存。
 
-Check that both plugins are installed and enabled in the same profile. dshmarket keeps its own disabled list in `$DSH_HOME/profiles/web/.dsh-market/state.json`; an enabled YAML row does not override that list. In a profile previously affected by proxy rewriting, explicitly disable permission-rules' `network.enabled` and `network.injectEnv` before enabling it.
+## 点击保存失败
 
-The `/always-allow` route refuses requests when Connection admission is missing, permission-rules is absent or in dry-run mode, or the two rule paths differ. On Harness `0.2.3-alpha.2`, proposing or saving a prefix also requires an authenticated owner Peer. For a 401 or 403, verify that you opened the login URL for the same host and port as the page and have owner access. A 503 means a required service or configuration is unavailable. Save errors display their reason in the card.
+确认 Web 服务能写入 `$DSH_HOME/always-allow/`，并检查它是否位于工作区或系统临时目录中，包括符号链接指向的实际位置。授权文件损坏时插件拒绝覆盖它。
 
-Only a pending approval that can be linked to a live, tracked shell call can offer a prefix. Check `toolNames` if the approval comes from a different shell tool. The card explains compound commands and missing required subcommands. An excluded executable, a quoted executable word, or a leading environment assignment can leave just the one-time approval and rejection controls. See [prefix examples](../README.md#prefixes).
+出现 `EEXIST` 时，先等待其他写入完成。若进程异常退出留下 `grants-v2.json.lock`，停止所有使用该目录的 Web 服务和管理命令，确认没有写入者后再删除残留锁文件。请保留授权文件。
 
-## Saving works but a later escalation asks again
+## 保存后再次审批
 
-- Enable `autoApproveEscalation: true`; its default is false.
-- Save while the actual target is `danger-full-access`. Saving an ordinary pre-execute approval does not grant host access.
-- Legacy `argv` allow entries have no host authorization. Click again on a current escalation to create an explicit grant.
-- Inspect earlier rules: a first-match deny/ask still prevents automatic approval. A preceding ordinary allow requires a separate matching explicit grant and host-ledger record.
-- Keep the workspace, tool, and rule-file path the same. A grant for bash does not grant pwsh access.
-- Ensure DSH_HOME and its authorization ledger are outside the workspace and OS temporary writable roots. A missing or corrupt ledger never authorizes anything.
-- Current rule bytes and compile configuration are checked on each escalation; malformed edits and live pattern-mode changes can require human approval even if the engine's ordinary cache retains an old rule.
-
-If a save reports that its approval or file changed, retry from the current card. The plugin refuses stale writes instead of overwriting newer policy.
-
-## Verify the real Web flow
-
-Follow the [isolated Web verification procedure](development.md#verify-in-web) to check the initial save, the automatic repeat, and the rejection of a different prefix.
+运行[查看授权命令](../README.md#revoke)，核对 Web 服务和命令使用的 `DSH_HOME`、会话工作区、工具名和完整前缀。0.3.x 的旧记录需要重新授权。其他插件仍可拒绝调用或要求人工确认。检查[隔离 Web 验证流程](development.md#verify-in-web)可以区分普通审批与沙箱提权。

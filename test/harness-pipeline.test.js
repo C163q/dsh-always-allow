@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session'
@@ -10,7 +10,6 @@ import Tools from '@deepseek-ai/dsh-tools'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import Approval, { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { approveEscalation } from '@deepseek-ai/dsh-sandbox'
-import { PermissionRulesRuntime, resolveConfig } from 'dsh-permission-rules'
 import * as plugin from '../src/index.js'
 
 test('the published Harness pipeline preserves explicit grants, policy ordering, and approval policy', async t => {
@@ -35,16 +34,12 @@ test('the published Harness pipeline preserves explicit grants, policy ordering,
   let route
   app.provide('webServer', { register(value) { route = value; return () => { route = undefined } } })
   app.provide('connection', { requestRejection: req => req.headers.cookie === 'trusted' ? undefined : 401 })
-  const file = join(cwd, 'rules.yaml')
-  const engine = new PermissionRulesRuntime(app, resolveConfig({
-    rulesFile: file, watch: false, builtin: { enabled: false }, network: { enabled: false, injectEnv: false },
-  }))
-  app.provide('permissionRulesRuntime', engine)
-  app.on('tools/pre-execute', (exec, next) => engine.preExecute(exec, next))
+  let policy = 'allow'
+  app.on('tools/pre-execute', (_exec, next) => policy === 'allow' ? next() : { kind: policy, reason: 'other policy' })
   let humanCalls = 0
   let humanAnswer = async () => 'rejected'
   app.on('approval/request', req => { humanCalls++; return humanAnswer(req) })
-  const owner = app.plugin(plugin, { rulesFile: file, autoApproveEscalation: true })
+  const owner = app.plugin(plugin, { autoApproveEscalation: true })
   await owner
   const session = app.sessions.create(undefined, { meta: { cwd } })
   session.append('turn/start', { turn: 1 })
@@ -104,22 +99,29 @@ test('the published Harness pipeline preserves explicit grants, policy ordering,
   humanAnswer = async () => 'rejected'
   assert.equal((await run('git diff --stat')).isError, true)
   assert.equal(humanCalls, 2, 'a different prefix still needs consent')
-  const saved = await readFile(file, 'utf8')
-  await writeFile(file, 'rules:\n  - match: { tools: [bash] }\n    action: deny\n    reason: earlier denial\n' + saved.slice(saved.indexOf('\n') + 1))
-  engine.reload(cwd)
-  assert.equal(engine.rulesFor(cwd).compiled.rules[0].action, 'deny')
+  await assert.rejects(readFile(join(cwd, '.dsh/rules.yaml')), /ENOENT/)
+  policy = 'deny'
   assert.equal((await run('git status --short')).isError, true)
-  assert.equal(humanCalls, 2, 'deny must stop before approval')
-  await writeFile(file, saved)
-  engine.reload(cwd)
+  assert.equal(humanCalls, 2, 'deny stops before approval')
+  policy = 'ask'
+  const questions = []
+  humanAnswer = async req => {
+    questions.push(req.reason)
+    const res = await request('propose', { sessionId: session.header.id, callId: req.callId })
+    assert.equal(res.ok, false)
+    return questions.length === 1 ? 'allowed-once' : 'rejected'
+  }
+  assert.equal((await run('git status --short')).isError, true)
+  assert.deepEqual(questions, ['other policy', 'escalate sandbox to danger-full-access: pipeline regression'])
+  policy = 'allow'
   setApprovalPolicy(session, 'never')
   assert.equal((await run('git status --short')).isError, true)
-  assert.equal(humanCalls, 2)
+  assert.equal(humanCalls, 4)
   assert.equal(executions, 2, 'neither deny nor never may execute the authorized body')
   const asked = approvals.filter(event => event.type === 'approval/asked')
   const decided = approvals.filter(event => event.type === 'approval/decided')
-  assert.equal(asked.length, 4)
-  assert.deepEqual(decided.map(event => event.data.outcome), ['allowed-once', 'allowed-once', 'rejected', 'rejected'])
+  assert.equal(asked.length, 6)
+  assert.deepEqual(decided.map(event => event.data.outcome), ['allowed-once', 'allowed-once', 'rejected', 'allowed-once', 'rejected', 'rejected'])
   assert.deepEqual(asked.map(event => event.data.id), decided.map(event => event.data.id))
   session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   await owner.dispose()
