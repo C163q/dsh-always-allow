@@ -26,6 +26,9 @@ The [package manifest](../package.json) defines the supported ranges. Choose a p
 | 0.2.3-alpha.1 | Use 0.8.8 or 0.8.9 with Cordis 4.1.0. |
 | 0.2.3-alpha.2 through alpha.4 | Use 0.8.9 with Cordis 4.2.0-alpha.3 and Schemastery 3.20.0-alpha.3. |
 | 0.3.x | Verified local Bash approvals on 0.3.0-rc.2 with [permission-rules commit `9f1bf78`](https://github.com/PerryLink/dsh-permission-rules/commit/9f1bf7805d223af9f8192b323ca62161b7912072), Cordis 4.2.0 and Schemastery 3.20.0. For strict npm installs, choose a build whose DSH peers also accept the target version. |
+| 0.4.x | Verified local Bash approvals on 0.4.0-alpha.1 with permission-rules 0.10.6, Cordis 4.2.2-alpha.3, Schemastery 3.20.2-alpha.3 and Node.js 24.24.0. |
+
+Harness 0.4.0-alpha.1 and permission-rules 0.10.6 share the Node.js range `>=24.22.3 <25`. Both plugins pass the Harness version check. The 0.10.6 npm peers for Cordis and Schemastery exclude the two prereleases in the table, so strict npm installation with the pinned Host packages fails with `ERESOLVE`. The Web check used the published rule plugin with the source Host's shared packages. For a strict install, select a rule plugin build whose peers include those prereleases.
 
 Harness 0.3.0-rc.2 checks `engines.dsh` with prereleases included. npm checks peer dependencies separately. The permission-rules commit above accepts Harness 0.3.x in `engines.dsh`, but its `@deepseek-ai/dsh-*` peer ranges still exclude 0.3.x. A source-linked Web profile can therefore work while npm reports `ERESOLVE` when installing the same versions together.
 
@@ -50,6 +53,8 @@ python3 scripts/verify_flow.py
 python3 scripts/verify_flow.py --executable-path --out .tmp/browser-path
 ```
 
-Each flow sends three messages to the selected model. It saves a prefix for a marker-only Node program, repeats the prefix without clicking, and rejects a different probe. The script checks matching `approval/asked`, `approval/decided`, `tool/result`, and `turn/end` events in the session log. Check the report for zero approval-card appearances on the automatic repeat. Inspect the screenshots under `.tmp/browser/` and `.tmp/browser-path/`, including the yellow frame around the executable-path warning and button at narrow width. Stop the isolated Web service after the checks.
+Each flow sends three messages to the selected model. It saves a prefix for a marker-only Node program, repeats the prefix without clicking, and rejects a different probe. The script checks matching `approval/asked`, `approval/decided`, `tool/result`, and `turn/end` events in the session log. Check the report for zero approval-card appearances on the automatic repeat. Inspect the screenshots under `.tmp/browser/` and `.tmp/browser-path/`, including the yellow frame around the executable-path warning and button at narrow width.
+
+With permission-rules 0.9 or newer, also test a relative rules file in a workspace outside `trustedProjectRoots` under `restrict-only`. Confirm the card explains the trust restriction, offers only one-time approval and rejection, and leaves the rule file and ledger unchanged after rejection. Stop the isolated Web service after the checks.
 
 `approval_test.sh` and `save_test.sh` are exploratory helpers. Use `verify_flow.py` to establish automatic approval, and reserve the helpers' `--prune` option for disposable rules files.

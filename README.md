@@ -4,7 +4,7 @@ Adds **Always allow `<command prefix>`** to DeepSeek Harness Web approvals. With
 
 ## Install and configure
 
-Requires a compatible `dsh-permission-rules` 0.7.x or 0.8.x release **enabled in the same profile**. Use the [dependency guide](docs/development.md#dependency-compatibility) to select a version for your Harness and Node.js releases. Install this checkout with your usual CLI:
+Requires a compatible `dsh-permission-rules` 0.7.x through 0.10.x release **enabled in the same profile**. Check the [dependency guide](docs/development.md#dependency-compatibility) for Node.js requirements and the npm peer conflict on Harness 0.4.0-alpha.1. Install this checkout with your usual CLI:
 
 ```sh
 pnpm dsh plugin --profile web add /absolute/path/to/dsh-always-allow
@@ -12,12 +12,16 @@ pnpm dsh plugin --profile web add /absolute/path/to/dsh-always-allow
 
 On Harness versions with owner and guest access, sign in as the owner to save permanent approvals.
 
-Set both rows in `$DSH_HOME/profiles/web/cordis.patch.yml` (default DSH_HOME: `~/.dsh`). The row ids below are the bundle defaults:
+Set both rows in `$DSH_HOME/profiles/web/cordis.patch.yml` (default DSH_HOME: `~/.dsh`). This example uses the row id from permission-rules 0.10.6. Keep the id from your installed bundle, such as `permission-rules` on older versions.
+
+With permission-rules 0.9 or later, project files default to `restrict-only`. Replace the example path with a workspace you trust. **Every matching project allow rule under that root becomes eligible**, including rules already in the repository. Review those files first. Omit `trustedProjectRoots` on versions before 0.9.
 
 ```yaml
-- id: permission-rules
+- id: perrylink-permission-rules
   config:
     rulesFile: .dsh/rules.yaml
+    trustedProjectRoots:
+      - /absolute/path/to/trusted-workspace
     badFilePolicy: fail
     patternMode: glob
     watch: true
@@ -92,7 +96,7 @@ The ledger is host policy: backing up a workspace alone does not transfer host a
 
 - `src/index.js`: plugin entry, call and approval lifecycles, HTTP admission, and atomic rule writes.
 - `src/prefix.js`: pure command-prefix derivation, syntax restrictions, excluded commands, and executable-path risk metadata.
-- `src/escalation.js`: automatic escalation decisions using current policy and host authorization together.
+- `src/escalation.js`: project rule trust checks and automatic escalation decisions using current policy and host authorization together.
 - `src/grants.js`: host authorization records stored outside the workspace.
 - `src/endpoints.js`: propose/save operations for pending approvals, one-shot tokens, and explicit risk acknowledgement.
 - `src/rules-file.js`: rule serialization and YAML document edits that preserve comments and order.

@@ -2,6 +2,8 @@
 
 ## No permanent-approval button
 
+If the card reports an untrusted project, check [project rule trust](../README.md#install-and-configure). For permission-rules 0.9 and later, verify that the resolved rule file is under a trusted root, including after following directory symlinks. Check the bundle row id when upgrading. The 0.10.6 bundle uses `perrylink-permission-rules`.
+
 Check that both plugins are installed and enabled in the same profile. dshmarket keeps its own disabled list in `$DSH_HOME/profiles/web/.dsh-market/state.json`; an enabled YAML row does not override that list. In a profile previously affected by proxy rewriting, explicitly disable permission-rules' `network.enabled` and `network.injectEnv` before enabling it.
 
 The `/always-allow` route refuses requests when Connection admission is missing, permission-rules is absent or in dry-run mode, or the two rule paths differ. On Harness `0.2.3-alpha.2`, proposing or saving a prefix also requires an authenticated owner Peer. For a 401 or 403, verify that you opened the login URL for the same host and port as the page and have owner access. A 503 means a required service or configuration is unavailable. Save errors display their reason in the card.

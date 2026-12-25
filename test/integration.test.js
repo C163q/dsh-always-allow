@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -170,4 +170,32 @@ test('overlapping identical call ids are quarantined until all executions finish
   })
   assert.equal(answered,true)
   await f.app.waterfall(scopeTarget(f.agent,f.agent),'tools/post-execute',first,{},async()=>({kind:'accept'}))
+})
+
+test('project trust is required for proposals and rechecked on save, including symlinked directories', async t => {
+  const f = await setup(t, { rulesFile: '.dsh/rules.yaml' })
+  const config = { ...f.engine.config, rulesFile: '.dsh/rules.yaml', projectRules: 'restrict-only', trustedProjectRoots: [] }
+  f.engine.setConfigSource(() => config)
+  await f.flow('tools/pre-execute', f.exec, async () => ({ kind: 'allow' }))
+  const pending = await pendingApproval(f)
+  try {
+    assert.equal((await f.http('propose', identity)).body.code, 'untrusted-project')
+    config.trustedProjectRoots = [f.cwd]
+    const proposal = (await f.http('propose', identity)).body
+    assert.equal(proposal.ok, true)
+    const body = { ...identity, approvalToken: proposal.approvalToken, allowHost: true }
+    config.trustedProjectRoots = []
+    assert.equal((await f.http('save', body)).body.code, 'untrusted-project')
+    config.trustedProjectRoots = [f.cwd]
+    const outside = f.cwd + '-other'
+    await mkdir(outside)
+    await symlink(outside, join(f.cwd, '.dsh'), 'junction')
+    assert.equal((await f.http('propose', identity)).body.code, 'untrusted-project')
+    assert.equal((await f.http('save', body)).body.ok, false)
+    await assert.rejects(readFile(join(outside, 'rules.yaml')), /ENOENT/)
+    await assert.rejects(readFile(join(f.home, 'always-allow/grants.json')), /ENOENT/)
+  } finally {
+    pending.answer('rejected')
+    await pending.response
+  }
 })

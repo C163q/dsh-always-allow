@@ -7,6 +7,7 @@ import { renderRule } from './rules-file.js'
 
 export const UNKNOWN_CALL = 'unknown-call'
 const refused = message => ({ ok: false, code: UNKNOWN_CALL, message })
+const untrusted = () => ({ ok: false, code: 'untrusted-project', message: 'policy does not accept project allow rules' })
 
 /** Resolve only a currently pending, unspent approval in the exact session. */
 export function lookup(pending, body) {
@@ -23,6 +24,7 @@ export function proposeFor(deps, body) {
   const entry = found.entry
   const proposal = proposeRule(entry.command)
   if (!proposal.ok) return proposal
+  if (!deps.canSave(entry.cwd)) return untrusted()
   return {...proposal, approvalToken:entry.token, hostAccess:entry.hostAccess, tool:entry.tool, commandLine:entry.command}
 }
 
@@ -38,6 +40,7 @@ export async function saveFor(deps, body) {
   const entry = found.entry
   if (body.approvalToken !== entry.token) return refused('approval token does not match')
   if (entry.hostAccess && body.allowHost !== true) return refused('explicit host-access consent is required')
+  if (!deps.canSave(entry.cwd)) return untrusted()
   const proposal = proposeRule(entry.command)
   if (!proposal.ok) return proposal
   if (proposal.executablePath && body.allowExecutablePath !== true) {
@@ -54,6 +57,7 @@ export async function saveFor(deps, body) {
   })
   const current = () => {
     if (deps.requestSignal?.aborted) throw new Error('request authorization expired')
+    if (!deps.canSave(entry.cwd)) throw new Error('policy no longer accepts project allow rules')
     if (!entry.active || entry.saved || entry.signal?.aborted
       || deps.pending.get(callKey(body.sessionId, body.callId)) !== entry
       || (entry.isCurrent !== undefined && !entry.isCurrent())) {

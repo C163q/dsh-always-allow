@@ -137,3 +137,31 @@ test('an explicit new grant works after an older ordinary allow without reorderi
   await writeFile(f.file, 'rules:\n  - match: {tools: [bash], argv: {command: git, args: [status]}}\n    action: allow\n    reason: legacy\n')
   assert.equal(await f.ask(), 'human', 'removing the explicit grant rule revokes automatic host access')
 })
+
+test('restrict-only disables a saved project grant as soon as its trusted root is removed', async t => {
+  const f = await fixture(t)
+  const config = { ...f.engine.config, rulesFile: 'rules.yaml', projectRules: 'restrict-only', trustedProjectRoots: [f.cwd] }
+  f.engine.setConfigSource(() => config)
+  assert.equal(await f.ask(), 'allowed-once')
+  config.trustedProjectRoots = []
+  assert.equal(await f.ask(), 'human')
+  config.projectRules = 'trusted'
+  assert.equal(await f.ask(), 'allowed-once')
+})
+
+test('a profile and tool effect denial takes precedence over a saved grant', async t => {
+  const f = await fixture(t)
+  f.exec.agent.session.id = 's1'
+  const config = { ...f.engine.config, statePath: join(f.root, 'profiles.json') }
+  f.engine.setConfigSource(() => config)
+  await writeFile(f.file, `rules:
+  - match: {tools: [bash], profiles: [strict], effects: [exec.shell], when: {host: [local]}}
+    action: deny
+    reason: strict profile
+${f.block}
+`)
+  // Legacy compilers reject these dimensions and must leave approval to a human.
+  assert.equal(await f.ask(), f.engine.profileOfSession ? 'allowed-once' : 'human')
+  config.defaultProfile = 'strict'
+  assert.equal(await f.ask(), 'human')
+})

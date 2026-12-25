@@ -48,7 +48,7 @@ test('a compound command explains why there is no forever button', () => {
 })
 
 test('every refusal code with copy produces a hint', () => {
-  const codes = ['empty', 'compound', 'too-broad', 'unknown-call', 'unavailable']
+  const codes = ['empty', 'compound', 'too-broad', 'unknown-call', 'untrusted-project', 'unavailable']
   const entries = Object.fromEntries(codes.map((code) => [`blocked.${code}`, `why-${code}`]))
   const t = dictionary(entries)
   const helper = loadHelper()
@@ -71,7 +71,7 @@ test('an unknown code stays silent instead of printing the key', () => {
 
 test('shipped dictionaries explain actionable refusals in both languages', () => {
   for (const entries of Object.values(loadDictionaries())) {
-    for (const code of ['empty', 'compound', 'too-broad', 'unknown-call', 'unavailable']) {
+    for (const code of ['empty', 'compound', 'too-broad', 'unknown-call', 'untrusted-project', 'unavailable']) {
       assert.ok(loadHelper()({ status: 'blocked', result: { code } }, dictionary(entries)))
     }
   }

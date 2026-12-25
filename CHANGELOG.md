@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add Harness 0.4.x, Cordis 4.2.2 prereleases and permission-rules 0.9.x–0.10.x to the supported ranges. See [dependency compatibility](docs/development.md#dependency-compatibility) for the 0.4.0-alpha.1 npm peer conflict.
+- Honor project trust when offering, saving and reusing permanent approvals. Include session profiles, tool effects and the execution host when checking current policy.
+
 ## v0.3.2 - 2026-12-14
 
 ### Fixed

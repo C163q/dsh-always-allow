@@ -9,11 +9,28 @@ function fixture() {
   const written = []
   const grants = []
   const deps = { pending, rulesFile: '.dsh/rules.yaml', patternMode: 'glob',
+    canSave: () => true,
     appendRule: async (file, text, options) => { options.beforeCommit(); written.push({file,text}); return file },
     authorizeGrant: (grant, id) => { grants.push({grant,id}) }, reload: () => {} }
   return { entry, pending, written, grants, deps }
 }
 const identity = { sessionId: 's1', callId: 'c1' }
+
+test('losing project trust during a write prevents both the grant and the commit', async () => {
+  const f = fixture()
+  let trusted = true
+  f.deps.canSave = () => trusted
+  const append = f.deps.appendRule
+  f.deps.appendRule = (...args) => {
+    trusted = false
+    return append(...args)
+  }
+  await assert.rejects(dispatch(f.deps, 'save', {
+    ...identity, approvalToken: f.entry.token, allowHost: true,
+  }), /policy/)
+  assert.deepEqual(f.grants, [])
+  assert.deepEqual(f.written, [])
+})
 
 test('proposals identify the pending approval and saves require its unguessable token', async () => {
   const f = fixture()

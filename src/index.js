@@ -9,7 +9,7 @@ import { resolveConfig } from './config.js'
 import { commandOf } from './prefix.js'
 import { dispatch } from './endpoints.js'
 import { insertRule } from './rules-file.js'
-import { callKey, createEscalationListener, isEscalation } from './escalation.js'
+import { acceptsAllowRules, callKey, createEscalationListener, isEscalation } from './escalation.js'
 import { createGrantStore } from './grants.js'
 
 export const name = 'dsh-always-allow'
@@ -187,6 +187,10 @@ export function apply(ctx, config) {
         if (requestSignal?.aborted) { send(403,{ok:false,code:'unauthorized',message:'not authorized'}); return }
         send(200,await dispatch({
           pending,rulesFile:resolved.rulesFile,patternMode:engine.config.patternMode,appendRule,requestSignal,
+          canSave: cwd => {
+            const policy = runtime()?.config
+            return policy?.enforce === true && acceptsAllowRules(policy, cwd, resolved.rulesFile)
+          },
           authorizeGrant:grants.issue,grantId:grants.idFor,
           validate:text=>compileRules(parseRulesDocument(text),engine.config),
           reload:cwd=>engine.reload(cwd),
